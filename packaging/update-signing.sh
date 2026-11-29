@@ -74,8 +74,23 @@ check_pair() {
   cmp -s "$WORK/derived.pem" "$2" || die "UPDATE_SIGNING_KEY and UPDATE_PUBLIC_KEY are not a key pair."
 }
 
+# require_secrets <name...>: reports every missing one at once, not just the first.
+require_secrets() {
+  local name missing=()
+  for name in "$@"; do
+    [ -n "${!name:-}" ] || missing+=("$name")
+  done
+  [ "${#missing[@]}" -eq 0 ] && return 0
+  for name in "${missing[@]}"; do
+    echo "::error::The $name secret is empty in this run." >&2
+  done
+  die "Missing: ${missing[*]}. Add them under Settings > Secrets and variables > Actions > Secrets > Repository secrets" \
+    "(names are case-sensitive; not Environment, Dependabot or Codespaces secrets; UPDATE_PUBLIC_KEY may also be a repository variable)."
+}
+
 case "${1:-}" in
   check)
+    require_secrets UPDATE_SIGNING_KEY UPDATE_PUBLIC_KEY
     public_key "$WORK/public.pem"
     private_key "$WORK/private.pem"
     check_pair "$WORK/private.pem" "$WORK/public.pem"
@@ -93,6 +108,7 @@ case "${1:-}" in
   sign)
     dir="${2:?directory required}"
     [ -d "$dir" ] || die "$dir is not a directory."
+    require_secrets UPDATE_SIGNING_KEY UPDATE_PUBLIC_KEY
     public_key "$WORK/public.pem"
     private_key "$WORK/private.pem"
     check_pair "$WORK/private.pem" "$WORK/public.pem"

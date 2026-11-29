@@ -10,7 +10,8 @@ name: Release - Windows, Linux and macOS
 # manual runs alike.
 # The newest run is marked as "Latest", which is also what App Launcher's updater reads via /releases/latest
 # (the installer on Windows, the archive for the machine's runtime on Linux / macOS).
-# Update signing (repository secrets UPDATE_SIGNING_KEY / UPDATE_PUBLIC_KEY, see packaging/update-signing.sh):
+# Update signing (repository secrets UPDATE_SIGNING_KEY / UPDATE_PUBLIC_KEY, see packaging/update-signing.sh;
+# the public key is not secret, so it may also be a repository variable UPDATE_PUBLIC_KEY):
 #   - the key pair is validated before anything is built,
 #   - every build embeds UPDATE_PUBLIC_KEY into the app,
 #   - every release asset gets a detached <asset>.sig; the updater refuses installers without a valid one.
@@ -99,7 +100,7 @@ jobs:
       - name: Check update signing keys
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
-          UPDATE_PUBLIC_KEY: ${{ secrets.UPDATE_PUBLIC_KEY }}
+          UPDATE_PUBLIC_KEY: ${{ secrets.UPDATE_PUBLIC_KEY || vars.UPDATE_PUBLIC_KEY }}
         run: bash packaging/update-signing.sh check
 
       - name: Compute version
@@ -137,7 +138,7 @@ jobs:
       - name: Prepare update public key
         shell: bash
         env:
-          UPDATE_PUBLIC_KEY: ${{ secrets.UPDATE_PUBLIC_KEY }}
+          UPDATE_PUBLIC_KEY: ${{ secrets.UPDATE_PUBLIC_KEY || vars.UPDATE_PUBLIC_KEY }}
         run: |
           key="$RUNNER_TEMP/update-public-key.pem"
           # Windows (Git Bash): D:\a\_temp\... -> D:/a/_temp/..., understood by both bash tools and MSBuild.
@@ -210,7 +211,7 @@ jobs:
       - name: Prepare update public key
         shell: bash
         env:
-          UPDATE_PUBLIC_KEY: ${{ secrets.UPDATE_PUBLIC_KEY }}
+          UPDATE_PUBLIC_KEY: ${{ secrets.UPDATE_PUBLIC_KEY || vars.UPDATE_PUBLIC_KEY }}
         run: |
           key="$RUNNER_TEMP/update-public-key.pem"
           # Windows (Git Bash): D:\a\_temp\... -> D:/a/_temp/..., understood by both bash tools and MSBuild.
@@ -252,7 +253,7 @@ jobs:
       - name: Prepare update public key
         shell: bash
         env:
-          UPDATE_PUBLIC_KEY: ${{ secrets.UPDATE_PUBLIC_KEY }}
+          UPDATE_PUBLIC_KEY: ${{ secrets.UPDATE_PUBLIC_KEY || vars.UPDATE_PUBLIC_KEY }}
         run: |
           key="$RUNNER_TEMP/update-public-key.pem"
           # Windows (Git Bash): D:\a\_temp\... -> D:/a/_temp/..., understood by both bash tools and MSBuild.
@@ -293,7 +294,7 @@ jobs:
       - name: Sign release assets
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
-          UPDATE_PUBLIC_KEY: ${{ secrets.UPDATE_PUBLIC_KEY }}
+          UPDATE_PUBLIC_KEY: ${{ secrets.UPDATE_PUBLIC_KEY || vars.UPDATE_PUBLIC_KEY }}
         run: bash source/packaging/update-signing.sh sign dist
 
       - name: List files
