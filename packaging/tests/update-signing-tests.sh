@@ -67,7 +67,7 @@ expect_fail "sign: missing keys" "Missing: UPDATE_SIGNING_KEY" \
   env -u UPDATE_SIGNING_KEY UPDATE_PUBLIC_KEY="$(cat "$WORK/ec.pub")" bash "$SCRIPT" sign "$WORK"
 expect_fail "check: missing public key" "Missing: UPDATE_PUBLIC_KEY" \
   env -u UPDATE_PUBLIC_KEY UPDATE_SIGNING_KEY="$(cat "$WORK/ec.key")" bash "$SCRIPT" check
-expect_fail "check: garbage secret" "neither a PEM key" \
+expect_fail "check: garbage secret" "not a key OpenSSL can read" \
   env UPDATE_SIGNING_KEY="$(cat "$WORK/ec.key")" UPDATE_PUBLIC_KEY="not a key" bash "$SCRIPT" check
 expect_fail "check: private key given as public key" "holds a private key" \
   with_keys "$WORK/ec.key" "$WORK/ec.key" bash "$SCRIPT" check
@@ -76,7 +76,7 @@ expect_fail "check: PKCS#8 private key given as public key" "holds a private key
 expect_fail "check: base64 private key given as public key" "holds a private key" \
   env UPDATE_SIGNING_KEY="$(cat "$WORK/ec.key")" UPDATE_PUBLIC_KEY="$(openssl base64 -A -in "$WORK/ec.key")" \
   bash "$SCRIPT" check
-expect_fail "check: certificate-like garbage as public key" "is not a public key" \
+expect_fail "check: certificate-like garbage as public key" "PEM block '-----BEGIN PUBLIC KEY-----' that OpenSSL cannot read" \
   env UPDATE_SIGNING_KEY="$(cat "$WORK/ec.key")" \
   UPDATE_PUBLIC_KEY="$(printf -- '-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----')" bash "$SCRIPT" check
 expect_fail "check: Ed25519" "Ed25519 is not supported" \
@@ -85,6 +85,63 @@ expect_fail "check: RSA-1024" "at least 2048" \
   with_keys "$WORK/weak.key" "$WORK/weak.pub" bash "$SCRIPT" check
 expect_fail "check: password-protected key" "password-protected" \
   with_keys "$WORK/encrypted.key" "$WORK/ec.pub" bash "$SCRIPT" check
+
+# ===== other key formats =====
+der_b64() { openssl "$@" -outform DER | openssl base64 -A; } # der_b64 <pkey/ec args...>
+EC_PUB_DER="$(der_b64 pkey -pubin -in "$WORK/ec.pub")"
+EC_PK8_DER="$(der_b64 pkey -in "$WORK/ec.key")"
+EC_SEC1_DER="$(der_b64 ec -in "$WORK/ec.key" 2> /dev/null)"
+
+expect_ok "format: base64 DER public + PKCS#8 private (PEM without headers)" \
+  env UPDATE_SIGNING_KEY="$EC_PK8_DER" UPDATE_PUBLIC_KEY="$EC_PUB_DER" bash "$SCRIPT" check
+expect_ok "format: base64 DER SEC1 private key" \
+  env UPDATE_SIGNING_KEY="$EC_SEC1_DER" UPDATE_PUBLIC_KEY="$EC_PUB_DER" bash "$SCRIPT" check
+expect_ok "format: base64 DER split over lines" \
+  env UPDATE_SIGNING_KEY="$EC_PK8_DER" UPDATE_PUBLIC_KEY="$(fold -w 20 <<< "$EC_PUB_DER")" bash "$SCRIPT" check
+expect_fail "format: base64 DER private key as public key" "holds a private key" \
+  env UPDATE_SIGNING_KEY="$EC_PK8_DER" UPDATE_PUBLIC_KEY="$EC_PK8_DER" bash "$SCRIPT" check
+expect_ok "format: PEM with literal \\n escapes" env \
+  UPDATE_SIGNING_KEY="$(awk '{printf "%s\\n", $0}' "$WORK/ec.key")" \
+  UPDATE_PUBLIC_KEY="$(awk '{printf "%s\\n", $0}' "$WORK/ec.pub")" \
+  bash "$SCRIPT" check
+expect_ok "format: indented PEM" env \
+  UPDATE_SIGNING_KEY="$(sed 's/^/    /' "$WORK/ec.key")" UPDATE_PUBLIC_KEY="$(sed 's/^/  /' "$WORK/ec.pub")" \
+  bash "$SCRIPT" check
+expect_ok "format: PKCS#1 RSA public key" env \
+  UPDATE_SIGNING_KEY="$(cat "$WORK/rsa.key")" \
+  UPDATE_PUBLIC_KEY="$(openssl rsa -in "$WORK/rsa.key" -RSAPublicKey_out 2> /dev/null)" \
+  bash "$SCRIPT" check
+
+if command -v ssh-keygen > /dev/null; then
+  ssh-keygen -q -t ecdsa -b 256 -N "" -C test -f "$WORK/id_ecdsa"
+  ssh-keygen -q -t ed25519 -N "" -C test -f "$WORK/id_ed25519"
+  expect_ok "format: OpenSSH ECDSA key pair" with_keys "$WORK/id_ecdsa" "$WORK/id_ecdsa.pub" bash "$SCRIPT" check
+  expect_fail "format: OpenSSH Ed25519 public key" "Ed25519 is not supported" \
+    with_keys "$WORK/id_ecdsa" "$WORK/id_ed25519.pub" bash "$SCRIPT" check
+  expect_fail "format: OpenSSH Ed25519 private key" "Ed25519 is not supported" \
+    with_keys "$WORK/id_ed25519" "$WORK/id_ecdsa.pub" bash "$SCRIPT" check
+  expect_fail "format: OpenSSH private key as public key" "holds a private key" \
+    with_keys "$WORK/id_ecdsa" "$WORK/id_ecdsa" bash "$SCRIPT" check
+fi
+
+expect_fail "format: raw Ed25519 key (base64 of 32 bytes)" "raw Ed25519 key" \
+  env UPDATE_SIGNING_KEY="$(cat "$WORK/ec.key")" UPDATE_PUBLIC_KEY="$(head -c 32 /dev/urandom | openssl base64 -A)" \
+  bash "$SCRIPT" check
+expect_fail "format: .NET XML key" "XML" \
+  env UPDATE_SIGNING_KEY="$(cat "$WORK/ec.key")" UPDATE_PUBLIC_KEY="<RSAKeyValue><Modulus>AQAB</Modulus></RSAKeyValue>" \
+  bash "$SCRIPT" check
+expect_fail "format: JWK" "JSON" \
+  env UPDATE_SIGNING_KEY="$(cat "$WORK/ec.key")" UPDATE_PUBLIC_KEY='{"kty":"EC","crv":"P-256"}' bash "$SCRIPT" check
+expect_fail "format: hex" "hex text of 4 bytes" \
+  env UPDATE_SIGNING_KEY="$(cat "$WORK/ec.key")" UPDATE_PUBLIC_KEY="deadbeef" bash "$SCRIPT" check
+expect_fail "format: base64 that is not a key" "not a DER key" \
+  env UPDATE_SIGNING_KEY="$(cat "$WORK/ec.key")" UPDATE_PUBLIC_KEY="$(printf 'hello world, no key' | openssl base64 -A)" \
+  bash "$SCRIPT" check
+if UPDATE_SIGNING_KEY="$(cat "$WORK/ec.key")" UPDATE_PUBLIC_KEY="deadbeef" bash "$SCRIPT" check 2>&1 | grep -q deadbeef; then
+  fail "format: error messages never echo the secret"
+else
+  pass "format: error messages never echo the secret"
+fi
 
 # ===== public-key =====
 expect_ok "public-key: writes the key" \

@@ -25,31 +25,110 @@ WORK="$(mktemp -d)"
 chmod 700 "$WORK"
 trap 'rm -rf "$WORK"' EXIT
 
-# decode <secret name> <out file>: the secret's PEM text, decoded from base64 when needed.
-decode() {
-  local name="$1" out="$2" value="${!1:-}"
-  [ -n "$value" ] || die "The $name secret is not set (Settings > Secrets and variables > Actions)."
+# ===== Reading the secrets =====
+# Accepted for both keys (whitespace, CRLF and literal "\n" escapes are tolerated):
+#   - PEM text                                   -----BEGIN PUBLIC KEY----- / PRIVATE KEY / EC / RSA PRIVATE KEY
+#   - PEM text encoded as base64                 LS0tLS1CRUdJTi...
+#   - DER encoded as base64 (PEM without header) MFkwEwYHKoZIzj0CAQYI... / MIGHAgEAMBMGByqGSM49...
+#   - OpenSSH keys                               ssh-rsa / ecdsa-sha2-nistp256 AAAA... , -----BEGIN OPENSSH PRIVATE KEY-----
+# Anything else fails with a description of what the secret looks like (never its content).
 
-  if [[ "$value" == *"-----BEGIN"* ]]; then
-    printf '%s\n' "$value" | tr -d '\r' > "$out"
+# describe <file>: what the secret looks like, without revealing it.
+describe() {
+  local file="$1" length compact
+  length="$(wc -c < "$file" | tr -d ' ')"
+  compact="$(tr -d ' \r\n\t' < "$file")"
+  if grep -q -- "-----BEGIN" "$file"; then
+    echo "a PEM block '$(grep -o -- '-----BEGIN [A-Z0-9 ]*-----' "$file" | head -n1)' that OpenSSL cannot read ($length characters)"
+  elif [[ "$compact" == "<"* ]]; then
+    echo "XML ($length characters; .NET RSAKeyValue keys are not supported, export the key as PEM)"
+  elif [[ "$compact" == "{"* ]]; then
+    echo "JSON ($length characters; JWK keys are not supported, export the key as PEM)"
+  elif [[ "$compact" =~ ^[0-9a-fA-F]+$ ]]; then
+    echo "hex text of $(( ${#compact} / 2 )) bytes"
+  elif printf '%s' "$compact" | openssl base64 -d -A > "$WORK/describe.bin" 2>/dev/null && [ -s "$WORK/describe.bin" ]; then
+    local bytes
+    bytes="$(wc -c < "$WORK/describe.bin" | tr -d ' ')"
+    case "$bytes" in
+      32 | 64) echo "base64 of $bytes raw bytes, i.e. most likely a raw Ed25519 key (NetSparkle / minisign style); Ed25519 is not supported" ;;
+      *) echo "base64 of $bytes bytes that are not a DER key" ;;
+    esac
   else
-    printf '%s' "$value" | tr -d ' \r\n\t' | openssl base64 -d -A > "$out" 2>/dev/null ||
-      die "$name is neither a PEM key nor a base64-encoded PEM key."
-    grep -q -- "-----BEGIN" "$out" || die "$name is neither a PEM key nor a base64-encoded PEM key."
+    echo "text of $length characters that is not PEM, base64 or an OpenSSH key"
   fi
+}
+
+# decode <secret name> <public|private> <out file>: the secret as an OpenSSL-readable PEM file.
+decode() {
+  local name="$1" kind="$2" out="$3" value="${!1:-}" text="$WORK/$1.text" compact
+  [ -n "$value" ] || die "The $name secret is empty in this run."
+
+  printf '%s\n' "$value" | tr -d '\r' > "$text"
+  # Pasted from JSON / a .env file: "-----BEGIN ...-----\nMIIB...\n-----END ...-----"
+  if grep -q -- '-----BEGIN' "$text" && grep -q '\\n' "$text"; then
+    sed -i.bak 's/\\n/\n/g' "$text"
+  fi
+  # Leading spaces (copied from an indented block) break PEM parsing.
+  sed -i.bak 's/^[[:space:]]*//' "$text"
+  compact="$(tr -d ' \n\t' < "$text")"
+
+  if grep -q -- '-----BEGIN' "$text"; then
+    cp "$text" "$out"
+  elif grep -Eq '^ssh-ed25519 ' "$text"; then
+    die "$name is an OpenSSH Ed25519 key; Ed25519 is not supported, use ECDSA or RSA."
+  elif grep -Eq '^(ssh-rsa|ecdsa-sha2-nistp(256|384|521)) ' "$text"; then
+    ssh_public_to_pem "$name" "$text" "$out"
+    return
+  elif printf '%s' "$compact" | openssl base64 -d -A > "$WORK/$name.bin" 2>/dev/null && [ -s "$WORK/$name.bin" ]; then
+    if grep -aq -- '-----BEGIN' "$WORK/$name.bin"; then
+      tr -d '\r' < "$WORK/$name.bin" > "$out"        # base64 of PEM text
+    elif [ "$kind" = public ] && openssl pkey -inform DER -passin pass: -in "$WORK/$name.bin" -noout 2>/dev/null; then
+      # base64 DER of a private key (checked first: some OpenSSL builds also read a private key for -pubin).
+      die "$name holds a private key; it must be the public key."
+    elif [ "$kind" = public ] && openssl pkey -inform DER -pubin -in "$WORK/$name.bin" -out "$out" 2>/dev/null; then
+      return
+    elif [ "$kind" = private ] && openssl pkey -inform DER -passin pass: -in "$WORK/$name.bin" -out "$out" 2>/dev/null; then
+      return
+    else
+      die "$name is not a key OpenSSL can read: it looks like $(describe "$text")."
+    fi
+  else
+    die "$name is not a key OpenSSL can read: it looks like $(describe "$text")."
+  fi
+
+  # OpenSSH private keys use their own container: convert to PKCS#8 with ssh-keygen.
+  if grep -q -- '-----BEGIN OPENSSH PRIVATE KEY-----' "$out"; then
+    [ "$kind" = private ] || die "$name holds a private key; it must be the public key."
+    command -v ssh-keygen > /dev/null || die "$name is an OpenSSH key, but ssh-keygen is not available to convert it."
+    chmod 600 "$out"
+    ssh-keygen -p -q -P "" -N "" -m PKCS8 -f "$out" > /dev/null 2>&1 ||
+      die "$name is an OpenSSH private key that could not be converted (password-protected?)."
+    if grep -q -- '-----BEGIN OPENSSH PRIVATE KEY-----' "$out"; then
+      die "$name is an OpenSSH Ed25519 key; Ed25519 is not supported, use ECDSA or RSA."
+    fi
+  fi
+}
+
+# ssh_public_to_pem <name> <in> <out>: "ssh-rsa AAAA..." / "ecdsa-sha2-nistp256 AAAA..." -> PKCS#8 PEM.
+ssh_public_to_pem() {
+  local name="$1" in="$2" out="$3"
+  command -v ssh-keygen > /dev/null || die "$name is an OpenSSH key, but ssh-keygen is not available to convert it."
+  head -n1 "$in" > "$WORK/$name.ssh.pub"
+  ssh-keygen -e -m PKCS8 -f "$WORK/$name.ssh.pub" > "$out" 2>/dev/null ||
+    die "$name looks like an OpenSSH public key but could not be converted."
 }
 
 # public_key <out>: UPDATE_PUBLIC_KEY as SubjectPublicKeyInfo PEM ("BEGIN PUBLIC KEY"), after checking its type.
 public_key() {
   local out="$1" text bits
-  decode UPDATE_PUBLIC_KEY "$WORK/public.in"
+  decode UPDATE_PUBLIC_KEY public "$WORK/public.in"
   # Some OpenSSL 3 builds accept a private key for -pubin and silently use its public half: refuse it explicitly,
   # so the signing key can never end up embedded in (or confused with) the public one.
   if grep -q -- "PRIVATE KEY-----" "$WORK/public.in"; then
     die "UPDATE_PUBLIC_KEY holds a private key; it must be the public key ('BEGIN PUBLIC KEY')."
   fi
   openssl pkey -pubin -in "$WORK/public.in" -out "$out" 2>/dev/null ||
-    die "UPDATE_PUBLIC_KEY is not a public key (expected a 'BEGIN PUBLIC KEY' PEM block)."
+    die "UPDATE_PUBLIC_KEY is not a key OpenSSL can read: it looks like $(describe "$WORK/public.in")."
 
   text="$(openssl pkey -pubin -in "$out" -noout -text)"
   if grep -q '^Modulus:' <<< "$text"; then
@@ -63,7 +142,7 @@ public_key() {
 # private_key <out>: UPDATE_SIGNING_KEY as an unencrypted PKCS#8 PEM.
 private_key() {
   local out="$1"
-  decode UPDATE_SIGNING_KEY "$WORK/private.in"
+  (umask 077 && decode UPDATE_SIGNING_KEY private "$WORK/private.in") || exit 1
   (umask 077 && openssl pkey -in "$WORK/private.in" -passin pass: -out "$out" 2>/dev/null) ||
     die "UPDATE_SIGNING_KEY is not a private key, or it is password-protected (not supported)."
 }
