@@ -59,9 +59,13 @@ expect_ok "check: CRLF line endings" env \
   bash "$SCRIPT" check
 expect_fail "check: keys of different pairs" "not a key pair" \
   with_keys "$WORK/ec.key" "$WORK/other.pub" bash "$SCRIPT" check
-expect_fail "check: missing signing key" "UPDATE_SIGNING_KEY secret is not set" \
+expect_fail "check: missing signing key" "Missing: UPDATE_SIGNING_KEY\." \
   env UPDATE_SIGNING_KEY= UPDATE_PUBLIC_KEY="$(cat "$WORK/ec.pub")" bash "$SCRIPT" check
-expect_fail "check: missing public key" "UPDATE_PUBLIC_KEY secret is not set" \
+expect_fail "check: both keys missing are reported together" "Missing: UPDATE_SIGNING_KEY UPDATE_PUBLIC_KEY" \
+  env -u UPDATE_SIGNING_KEY -u UPDATE_PUBLIC_KEY bash "$SCRIPT" check
+expect_fail "sign: missing keys" "Missing: UPDATE_SIGNING_KEY" \
+  env -u UPDATE_SIGNING_KEY UPDATE_PUBLIC_KEY="$(cat "$WORK/ec.pub")" bash "$SCRIPT" sign "$WORK"
+expect_fail "check: missing public key" "Missing: UPDATE_PUBLIC_KEY" \
   env -u UPDATE_PUBLIC_KEY UPDATE_SIGNING_KEY="$(cat "$WORK/ec.key")" bash "$SCRIPT" check
 expect_fail "check: garbage secret" "neither a PEM key" \
   env UPDATE_SIGNING_KEY="$(cat "$WORK/ec.key")" UPDATE_PUBLIC_KEY="not a key" bash "$SCRIPT" check
