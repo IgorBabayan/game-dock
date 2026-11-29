@@ -24,6 +24,11 @@
     </ItemGroup>
 
     <ItemGroup>
+      <!-- Test key under the app's resource name, for UpdateSignatureVerifier.LoadEmbedded. -->
+      <EmbeddedResource Include="Support\update-test-public-key.pem" LogicalName="GameDock.UpdatePublicKey.pem" />
+    </ItemGroup>
+
+    <ItemGroup>
       <ProjectReference Include="..\GameDock\GameDock.csproj" />
     </ItemGroup>
 

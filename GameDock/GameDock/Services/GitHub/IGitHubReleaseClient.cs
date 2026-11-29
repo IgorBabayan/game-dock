@@ -25,5 +25,19 @@ public interface IGitHubReleaseClient
         ReleaseAsset asset,
         string folder,
         IProgress<DownloadProgress>? progress,
+        CancellationToken cancellationToken = default) =>
+        DownloadAsync(asset, folder, progress, signatureVerifier: null, cancellationToken);
+
+    /// <summary>
+    /// Like <see cref="DownloadAsync(ReleaseAsset, string, IProgress{DownloadProgress}?, CancellationToken)"/>; with a
+    /// <paramref name="signatureVerifier"/> the asset must also carry a valid detached signature
+    /// (<see cref="ReleaseAsset.SignatureUrl"/>).
+    /// </summary>
+    /// <exception cref="InvalidDataException">The asset is unsigned, or its signature, size or SHA-256 is wrong.</exception>
+    Task<string> DownloadAsync(
+        ReleaseAsset asset,
+        string folder,
+        IProgress<DownloadProgress>? progress,
+        ISignatureVerifier? signatureVerifier,
         CancellationToken cancellationToken = default);
 }

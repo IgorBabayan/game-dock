@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using GameDock.Services.GitHub;
+using GameDock.Services.Updates;
 using GameDock.Tests.Support;
 
 namespace GameDock.Tests.Services;
@@ -400,6 +401,216 @@ public class GitHubReleaseClientTests : IDisposable
         Assert.Empty(Directory.GetFiles(_temp.Path));
     }
 
+    // ===== Signed downloads =====
+
+    private static readonly Uri SignatureUrl = new("https://example.com/App-Setup-1.2.3.exe.sig");
+
+    private static ReleaseAsset SignedAsset(byte[] payload, bool withSha = true) =>
+        Asset(payload, withSha) with { SignatureUrl = SignatureUrl };
+
+    [Fact]
+    public async Task GetLatestRelease_SignedRelease_SetsSignatureUrl()
+    {
+        _api.Enqueue(HttpStatusCode.OK, ReleaseJson(assets: """
+            [
+              { "name": "App-Setup-1.2.3.exe", "browser_download_url": "https://example.com/App-Setup-1.2.3.exe", "size": 5 },
+              { "name": "App-Setup-1.2.3.EXE.SIG", "browser_download_url": "https://example.com/App-Setup-1.2.3.exe.sig", "size": 96 }
+            ]
+            """));
+
+        var release = await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern);
+
+        Assert.Equal(SignatureUrl, release?.Installer?.SignatureUrl);
+    }
+
+    [Theory]
+    [InlineData("Source.zip.sig")]          // signature of another asset
+    [InlineData("App-Setup-1.2.3.exe.asc")] // not the .sig format
+    [InlineData("App-Setup-1.2.3.exe")]     // the installer itself
+    public async Task GetLatestRelease_WithoutMatchingSignature_HasNoSignatureUrl(string otherAsset)
+    {
+        _api.Enqueue(HttpStatusCode.OK, ReleaseJson(assets: $$"""
+            [
+              { "name": "App-Setup-1.2.3.exe", "browser_download_url": "https://example.com/App-Setup-1.2.3.exe", "size": 5 },
+              { "name": "{{otherAsset}}", "browser_download_url": "https://example.com/other", "size": 96 }
+            ]
+            """));
+
+        var release = await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern);
+
+        Assert.NotNull(release?.Installer);
+        Assert.Null(release.Installer.SignatureUrl);
+    }
+
+    [Fact]
+    public async Task Download_ValidSignature_FetchesSignatureFirstAndSucceeds()
+    {
+        using var signer = new TestSigner();
+        var payload = Payload(300_000);
+        _downloads
+            .Enqueue(HttpStatusCode.OK, signer.SignatureFile(payload) + "\n")
+            .EnqueueBytes(HttpStatusCode.OK, payload);
+
+        var path = await _client.DownloadAsync(SignedAsset(payload), _temp.Path, null, signer.Verifier);
+
+        Assert.Equal(payload, await File.ReadAllBytesAsync(path));
+        Assert.Equal(
+            [SignatureUrl, new Uri("https://example.com/App-Setup-1.2.3.exe")],
+            _downloads.Requests.Select(r => r.RequestUri));
+        // The signature file is not kept next to the installer.
+        Assert.Equal([path], Directory.GetFiles(_temp.Path));
+    }
+
+    [Fact]
+    public async Task Download_SignatureIsCheckedEvenWithoutGitHubDigest()
+    {
+        using var signer = new TestSigner();
+        var payload = Payload(1000);
+        _downloads
+            .Enqueue(HttpStatusCode.OK, signer.SignatureFile(Payload(999)))
+            .EnqueueBytes(HttpStatusCode.OK, payload);
+
+        var ex = await Assert.ThrowsAsync<InvalidDataException>(
+            () => _client.DownloadAsync(SignedAsset(payload, withSha: false), _temp.Path, null, signer.Verifier));
+
+        Assert.Contains("signature", ex.Message);
+        Assert.Empty(Directory.GetFiles(_temp.Path));
+    }
+
+    [Fact]
+    public async Task Download_SignatureFromAnotherKey_ThrowsAndLeavesNoFiles()
+    {
+        using var signer = new TestSigner();
+        using var attacker = new TestSigner();
+        var payload = Payload(1000);
+        _downloads
+            .Enqueue(HttpStatusCode.OK, attacker.SignatureFile(payload))
+            .EnqueueBytes(HttpStatusCode.OK, payload);
+
+        await Assert.ThrowsAsync<InvalidDataException>(
+            () => _client.DownloadAsync(SignedAsset(payload), _temp.Path, null, signer.Verifier));
+
+        Assert.Empty(Directory.GetFiles(_temp.Path));
+    }
+
+    [Fact]
+    public async Task Download_UnsignedAssetWithVerifier_ThrowsWithoutDownloading()
+    {
+        using var signer = new TestSigner();
+
+        var ex = await Assert.ThrowsAsync<InvalidDataException>(
+            () => _client.DownloadAsync(Asset(Payload(10)), _temp.Path, null, signer.Verifier));
+
+        Assert.Contains("not signed", ex.Message);
+        Assert.Empty(_downloads.Requests);
+    }
+
+    [Theory]
+    [InlineData("not base64 !")]
+    [InlineData("   ")]
+    public async Task Download_MalformedSignatureFile_ThrowsBeforeTheInstallerIsDownloaded(string content)
+    {
+        using var signer = new TestSigner();
+        _downloads.Enqueue(HttpStatusCode.OK, content);
+
+        await Assert.ThrowsAsync<InvalidDataException>(
+            () => _client.DownloadAsync(SignedAsset(Payload(10)), _temp.Path, null, signer.Verifier));
+
+        Assert.Single(_downloads.Requests);
+    }
+
+    [Fact]
+    public async Task Download_OversizedSignatureFile_IsRejected()
+    {
+        using var signer = new TestSigner();
+        _downloads.Enqueue(HttpStatusCode.OK, new string('A', 20_000));
+
+        var ex = await Assert.ThrowsAsync<InvalidDataException>(
+            () => _client.DownloadAsync(SignedAsset(Payload(10)), _temp.Path, null, signer.Verifier));
+
+        Assert.Contains("too large", ex.Message);
+    }
+
+    [Fact]
+    public async Task Download_SignatureNotFound_ThrowsWithoutRetrying()
+    {
+        using var signer = new TestSigner();
+        _downloads.Enqueue(HttpStatusCode.NotFound);
+
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(
+            () => _client.DownloadAsync(SignedAsset(Payload(10)), _temp.Path, null, signer.Verifier));
+
+        Assert.Equal(HttpStatusCode.NotFound, ex.StatusCode);
+        Assert.Single(_downloads.Requests);
+    }
+
+    [Fact]
+    public async Task Download_SignatureTransientError_IsRetried()
+    {
+        using var signer = new TestSigner();
+        var payload = Payload(1000);
+        _downloads
+            .Enqueue(HttpStatusCode.ServiceUnavailable)
+            .Enqueue(HttpStatusCode.OK, signer.SignatureFile(payload))
+            .EnqueueBytes(HttpStatusCode.OK, payload);
+
+        var path = await _client.DownloadAsync(SignedAsset(payload), _temp.Path, null, signer.Verifier);
+
+        Assert.Equal(payload, await File.ReadAllBytesAsync(path));
+        Assert.Equal(3, _downloads.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Download_ResumedDownload_IsVerifiedAgainstTheWholeFile()
+    {
+        using var signer = new TestSigner();
+        var payload = Payload(200_000);
+        var half = payload.Length / 2;
+        _downloads
+            .Enqueue(HttpStatusCode.OK, signer.SignatureFile(payload))
+            .Enqueue(_ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StreamContent(new FailingStream(payload[..half]))
+            })
+            .Enqueue(_ => new HttpResponseMessage(HttpStatusCode.PartialContent)
+            {
+                Content = new ByteArrayContent(payload[half..])
+            });
+
+        var path = await _client.DownloadAsync(SignedAsset(payload), _temp.Path, null, signer.Verifier);
+
+        Assert.Equal(payload, await File.ReadAllBytesAsync(path));
+    }
+
+    [Fact]
+    public async Task Download_WithoutVerifier_IgnoresTheSignature()
+    {
+        var payload = Payload(1000);
+        _downloads.EnqueueBytes(HttpStatusCode.OK, payload);
+
+        var path = await _client.DownloadAsync(SignedAsset(payload), _temp.Path, null);
+
+        Assert.True(File.Exists(path));
+        Assert.Single(_downloads.Requests);
+    }
+
+    [Theory]
+    [InlineData("AQID", new byte[] { 1, 2, 3 })]
+    [InlineData("  AQID\r\n", new byte[] { 1, 2, 3 })]
+    public void DecodeSignature_AcceptsBase64WithWhitespace(string content, byte[] expected)
+    {
+        Assert.Equal(expected, GitHubReleaseClient.DecodeSignature(System.Text.Encoding.ASCII.GetBytes(content)));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("%%%")]
+    public void DecodeSignature_RejectsInvalidContent(string content)
+    {
+        Assert.Throws<InvalidDataException>(
+            () => GitHubReleaseClient.DecodeSignature(System.Text.Encoding.ASCII.GetBytes(content)));
+    }
+
     [Fact]
     public async Task Download_ValidatesArguments()
     {
@@ -420,6 +631,29 @@ public class GitHubReleaseClientTests : IDisposable
     {
         using var client = new GitHubReleaseClient();
         Assert.NotNull(client);
+    }
+
+    /// <summary>A fresh ECDSA P-256 key pair: signs like packaging/update-signing.sh, verifies like the app.</summary>
+    private sealed class TestSigner : IDisposable
+    {
+        private readonly ECDsa _key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+
+        public TestSigner()
+        {
+            Verifier = UpdateSignatureVerifier.FromPem(_key.ExportSubjectPublicKeyInfoPem());
+        }
+
+        public UpdateSignatureVerifier Verifier { get; }
+
+        /// <summary>Content of the <c>.sig</c> file for <paramref name="data"/>.</summary>
+        public string SignatureFile(byte[] data) =>
+            Convert.ToBase64String(_key.SignHash(SHA256.HashData(data), DSASignatureFormat.Rfc3279DerSequence));
+
+        public void Dispose()
+        {
+            Verifier.Dispose();
+            _key.Dispose();
+        }
     }
 
     /// <summary>Synchronous <see cref="IProgress{T}"/> (Progress&lt;T&gt; posts to the thread pool).</summary>

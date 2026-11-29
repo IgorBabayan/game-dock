@@ -131,6 +131,65 @@ public class GitHubUpdateServiceTests
     }
 
     [Fact]
+    public async Task Download_PassesTheUpdateKeyToTheClient()
+    {
+        var verifier = new FakeVerifier();
+        var calls = 0;
+        var service = new GitHubUpdateService(_client, () => { calls++; return verifier; });
+
+        // Checking for updates never loads the key.
+        await service.CheckForUpdateAsync();
+        Assert.Equal(0, calls);
+
+        await service.DownloadAsync(Release(new Version(9, 0, 0), Installer), null);
+        await service.DownloadAsync(Release(new Version(9, 0, 0), Installer), null);
+
+        Assert.Same(verifier, _client.SignatureVerifier);
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public async Task Download_BuildWithoutKey_DownloadsWithoutSignatureCheck()
+    {
+        var service = new GitHubUpdateService(_client, () => null);
+
+        await service.DownloadAsync(Release(new Version(9, 0, 0), Installer), null);
+
+        Assert.Equal(Installer, _client.DownloadedAsset);
+        Assert.Null(_client.SignatureVerifier);
+    }
+
+    [Fact]
+    public async Task Download_InvalidBuiltInKey_FailsEveryTime()
+    {
+        var service = new GitHubUpdateService(_client, () => throw new InvalidDataException("bad key"));
+
+        for (var i = 0; i < 2; i++)
+            await Assert.ThrowsAsync<InvalidDataException>(
+                () => service.DownloadAsync(Release(new Version(9, 0, 0), Installer), null));
+
+        Assert.Null(_client.DownloadedAsset);
+    }
+
+    [Fact]
+    public async Task Download_DefaultConstructor_UsesTheKeyBuiltIntoTheApp()
+    {
+        using var embedded = UpdateSignatureVerifier.LoadEmbedded();
+
+        await _service.DownloadAsync(Release(new Version(9, 0, 0), Installer), null);
+
+        // Only CI release builds embed a key; a plain test build has none.
+        Assert.Equal(embedded is null, _client.SignatureVerifier is null);
+    }
+
+    [Fact]
+    public void Constructor_ValidatesArguments()
+    {
+        Assert.Throws<ArgumentNullException>(() => new GitHubUpdateService(null!, () => null));
+        Assert.Throws<ArgumentNullException>(() => new GitHubUpdateService(_client, null!));
+    }
+
+    [Fact]
     public void LaunchInstaller_EmptyPath_Throws()
     {
         Assert.ThrowsAny<ArgumentException>(() => _service.LaunchInstaller(" "));
@@ -151,6 +210,7 @@ public class GitHubUpdateServiceTests
         public Regex? Pattern { get; private set; }
         public ReleaseAsset? DownloadedAsset { get; private set; }
         public string? DownloadFolder { get; private set; }
+        public ISignatureVerifier? SignatureVerifier { get; private set; }
 
         public Task<ReleaseInfo?> GetLatestReleaseAsync(
             string owner, string repository, Regex installerPattern, CancellationToken cancellationToken = default)
@@ -160,10 +220,19 @@ public class GitHubUpdateServiceTests
         }
 
         public Task<string> DownloadAsync(
-            ReleaseAsset asset, string folder, IProgress<DownloadProgress>? progress, CancellationToken cancellationToken = default)
+            ReleaseAsset asset,
+            string folder,
+            IProgress<DownloadProgress>? progress,
+            ISignatureVerifier? signatureVerifier,
+            CancellationToken cancellationToken = default)
         {
-            (DownloadedAsset, DownloadFolder) = (asset, folder);
+            (DownloadedAsset, DownloadFolder, SignatureVerifier) = (asset, folder, signatureVerifier);
             return Task.FromResult("downloaded");
         }
+    }
+
+    private sealed class FakeVerifier : ISignatureVerifier
+    {
+        public bool VerifySha256(ReadOnlySpan<byte> sha256, ReadOnlySpan<byte> signature) => true;
     }
 }

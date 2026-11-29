@@ -26,6 +26,12 @@ public sealed class GitHubReleaseClient : IGitHubReleaseClient, IDisposable
 
     private const int BufferSize = 81920;
 
+    /// <summary>Suffix of the detached signature published next to a release asset (<c>GameDock-Setup-1.0.0.exe.sig</c>).</summary>
+    public const string SignatureSuffix = ".sig";
+
+    /// <summary>A base64 RSA-4096 signature is ~700 bytes: anything much larger is not a signature file.</summary>
+    private const int MaxSignatureFileBytes = 16 * 1024;
+
     /// <summary>API calls: small JSON documents, compressed on the wire.</summary>
     private readonly HttpClient _api;
 
@@ -120,14 +126,32 @@ public sealed class GitHubReleaseClient : IGitHubReleaseClient, IDisposable
             SelectInstaller(release.Assets, installerPattern));
     }
 
+    public Task<string> DownloadAsync(
+        ReleaseAsset asset,
+        string folder,
+        IProgress<DownloadProgress>? progress,
+        CancellationToken cancellationToken = default) =>
+        DownloadAsync(asset, folder, progress, signatureVerifier: null, cancellationToken);
+
     public async Task<string> DownloadAsync(
         ReleaseAsset asset,
         string folder,
         IProgress<DownloadProgress>? progress,
+        ISignatureVerifier? signatureVerifier,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(asset);
         ArgumentException.ThrowIfNullOrWhiteSpace(folder);
+
+        // The few-hundred-byte signature is fetched first: an unsigned or tampered release then fails before the
+        // installer itself is downloaded.
+        byte[]? signature = null;
+        if (signatureVerifier is not null)
+        {
+            var signatureUrl = asset.SignatureUrl ?? throw new InvalidDataException(
+                $"{asset.Name} is not signed ({asset.Name}{SignatureSuffix} is missing from the release).");
+            signature = await DownloadSignatureAsync(signatureUrl, cancellationToken).ConfigureAwait(false);
+        }
 
         Directory.CreateDirectory(folder);
         var targetPath = Path.Combine(folder, Path.GetFileName(asset.Name));
@@ -136,29 +160,19 @@ public sealed class GitHubReleaseClient : IGitHubReleaseClient, IDisposable
         // Never resume from a leftover of an earlier, unrelated download.
         TryDelete(partialPath);
 
-        // SHA-256 is computed while the bytes arrive, so the file is not read back from disk to be verified.
-        using var hash = asset.Sha256 is null ? null : new Sha256Tracker();
+        // SHA-256 is computed while the bytes arrive, so the file is not read back from disk to be verified
+        // (neither for GitHub's digest nor for the signature).
+        using var hash = asset.Sha256 is null && signature is null ? null : new Sha256Tracker();
 
         try
         {
-            for (var attempt = 1; ; attempt++)
-            {
-                try
-                {
-                    await DownloadToFileAsync(asset, partialPath, hash, progress, cancellationToken).ConfigureAwait(false);
-                    break;
-                }
-                catch (Exception ex) when (attempt < _downloadRetryDelays.Length + 1 &&
-                                           IsTransientDownloadError(ex, cancellationToken))
-                {
-                    // GitHub's release CDN regularly answers 502/503/504 for a short while (especially right
-                    // after an asset is published) or drops the connection: wait and continue where we stopped.
-                    Debug.WriteLine($"Download attempt {attempt} of {asset.Name} failed: {ex.Message}");
-                    await Task.Delay(_downloadRetryDelays[attempt - 1], cancellationToken).ConfigureAwait(false);
-                }
-            }
+            await WithRetriesAsync(
+                    asset.Name,
+                    () => DownloadToFileAsync(asset, partialPath, hash, progress, cancellationToken),
+                    cancellationToken)
+                .ConfigureAwait(false);
 
-            Verify(partialPath, asset, hash);
+            Verify(partialPath, asset, hash, signatureVerifier, signature);
 
             File.Move(partialPath, targetPath, overwrite: true);
             return targetPath;
@@ -168,6 +182,83 @@ public sealed class GitHubReleaseClient : IGitHubReleaseClient, IDisposable
             TryDelete(partialPath);
             throw;
         }
+    }
+
+    /// <summary>
+    /// Runs <paramref name="attempt"/>, repeating it after the configured pauses while it fails with
+    /// <see cref="IsTransientDownloadError"/>.
+    /// </summary>
+    private async Task WithRetriesAsync(string name, Func<Task> attempt, CancellationToken cancellationToken)
+    {
+        for (var number = 1; ; number++)
+        {
+            try
+            {
+                await attempt().ConfigureAwait(false);
+                return;
+            }
+            catch (Exception ex) when (number < _downloadRetryDelays.Length + 1 &&
+                                       IsTransientDownloadError(ex, cancellationToken))
+            {
+                // GitHub's release CDN regularly answers 502/503/504 for a short while (especially right
+                // after an asset is published) or drops the connection: wait and continue where we stopped.
+                Debug.WriteLine($"Download attempt {number} of {name} failed: {ex.Message}");
+                await Task.Delay(_downloadRetryDelays[number - 1], cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>Downloads and decodes a base64 <c>.sig</c> file.</summary>
+    private async Task<byte[]> DownloadSignatureAsync(Uri url, CancellationToken cancellationToken)
+    {
+        byte[]? content = null;
+        await WithRetriesAsync(
+                Path.GetFileName(url.AbsolutePath),
+                async () =>
+                {
+                    using var response = await _downloads
+                        .GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+                        .ConfigureAwait(false);
+                    EnsureDownloadSucceeded(response);
+
+                    if (response.Content.Headers.ContentLength > MaxSignatureFileBytes)
+                        throw new InvalidDataException("The update signature file is too large.");
+
+                    await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+                    using var buffer = new MemoryStream();
+                    // Bounded copy: never buffer an unexpectedly large body.
+                    var chunk = new byte[1024];
+                    int read;
+                    while ((read = await stream.ReadAsync(chunk, cancellationToken).ConfigureAwait(false)) > 0)
+                    {
+                        if (buffer.Length + read > MaxSignatureFileBytes)
+                            throw new InvalidDataException("The update signature file is too large.");
+                        buffer.Write(chunk, 0, read);
+                    }
+
+                    content = buffer.ToArray();
+                },
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        return DecodeSignature(content!);
+    }
+
+    /// <summary>The <c>.sig</c> file is the base64 signature, optionally surrounded by whitespace / a newline.</summary>
+    internal static byte[] DecodeSignature(ReadOnlySpan<byte> content)
+    {
+        var text = System.Text.Encoding.ASCII.GetString(content).Trim();
+        try
+        {
+            var signature = Convert.FromBase64String(text);
+            if (signature.Length > 0)
+                return signature;
+        }
+        catch (FormatException)
+        {
+        }
+
+        throw new InvalidDataException("The update signature file is not valid base64.");
     }
 
     /// <summary>
@@ -308,18 +399,33 @@ public sealed class GitHubReleaseClient : IGitHubReleaseClient, IDisposable
         return true;
     }
 
-    private static void Verify(string path, ReleaseAsset asset, Sha256Tracker? hash)
+    private static void Verify(
+        string path,
+        ReleaseAsset asset,
+        Sha256Tracker? hash,
+        ISignatureVerifier? signatureVerifier,
+        byte[]? signature)
     {
         var length = new FileInfo(path).Length;
         if (asset.Size > 0 && length != asset.Size)
             throw new InvalidDataException($"Downloaded file has {length} bytes, expected {asset.Size}.");
 
-        if (asset.Sha256 is null || hash is null)
+        if (hash is null)
             return;
 
-        if (hash.Length != length ||
-            !string.Equals(hash.GetHashAndReset(), asset.Sha256, StringComparison.OrdinalIgnoreCase))
+        if (hash.Length != length)
             throw new InvalidDataException("Downloaded file failed the SHA-256 check.");
+
+        // One digest, computed during the download, serves both checks.
+        var digest = hash.GetHashAndReset();
+
+        if (asset.Sha256 is not null &&
+            !string.Equals(Convert.ToHexStringLower(digest), asset.Sha256, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Downloaded file failed the SHA-256 check.");
+
+        if (signatureVerifier is not null && !signatureVerifier.VerifySha256(digest, signature!))
+            throw new InvalidDataException(
+                "Downloaded file failed the signature check: it was not published by the App Launcher release workflow.");
     }
 
     private static ReleaseAsset? SelectInstaller(IReadOnlyList<AssetDto>? assets, Regex pattern)
@@ -328,7 +434,25 @@ public sealed class GitHubReleaseClient : IGitHubReleaseClient, IDisposable
         if (asset is null || !Uri.TryCreate(asset.BrowserDownloadUrl, UriKind.Absolute, out var url))
             return null;
 
-        return new ReleaseAsset(Path.GetFileName(asset.Name!), url, asset.Size, ParseSha256(asset.Digest));
+        var name = Path.GetFileName(asset.Name!);
+        return new ReleaseAsset(name, url, asset.Size, ParseSha256(asset.Digest), FindSignature(assets!, asset.Name!));
+    }
+
+    /// <summary>URL of <c>&lt;installer&gt;.sig</c> among the release assets, if the release is signed.</summary>
+    private static Uri? FindSignature(IReadOnlyList<AssetDto> assets, string installerName)
+    {
+        foreach (var candidate in assets)
+        {
+            var name = candidate.Name;
+            if (name is not null &&
+                name.Length == installerName.Length + SignatureSuffix.Length &&
+                name.StartsWith(installerName, StringComparison.OrdinalIgnoreCase) &&
+                name.EndsWith(SignatureSuffix, StringComparison.OrdinalIgnoreCase) &&
+                Uri.TryCreate(candidate.BrowserDownloadUrl, UriKind.Absolute, out var url))
+                return url;
+        }
+
+        return null;
     }
 
     /// <summary>GitHub publishes asset digests as <c>sha256:&lt;hex&gt;</c>.</summary>
@@ -392,12 +516,12 @@ public sealed class GitHubReleaseClient : IGitHubReleaseClient, IDisposable
             }
         }
 
-        /// <summary>Lower-case hex SHA-256 of everything appended.</summary>
-        public string GetHashAndReset()
+        /// <summary>SHA-256 of everything appended.</summary>
+        public byte[] GetHashAndReset()
         {
-            var hex = Convert.ToHexStringLower(_hash.GetHashAndReset());
+            var digest = _hash.GetHashAndReset();
             Length = 0;
-            return hex;
+            return digest;
         }
 
         public void Dispose() => _hash.Dispose();
