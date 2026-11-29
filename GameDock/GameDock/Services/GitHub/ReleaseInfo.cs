@@ -22,7 +22,10 @@ public sealed record ReleaseInfo(
 /// <param name="DownloadUrl">Direct download URL.</param>
 /// <param name="Size">Size in bytes, or 0 if unknown.</param>
 /// <param name="Sha256">Expected SHA-256 (lower-case hex) published by GitHub, if available.</param>
-public sealed record ReleaseAsset(string Name, Uri DownloadUrl, long Size, string? Sha256);
+/// <param name="SignatureUrl">
+/// Detached signature (<c>&lt;Name&gt;.sig</c>) published with the asset, or <c>null</c> if the release has none.
+/// </param>
+public sealed record ReleaseAsset(string Name, Uri DownloadUrl, long Size, string? Sha256, Uri? SignatureUrl = null);
 
 /// <summary>Download progress report.</summary>
 /// <param name="BytesReceived">Bytes downloaded so far.</param>

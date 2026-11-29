@@ -41,6 +41,22 @@
       <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="11.0.0-rc.3.26522.148" />
     </ItemGroup>
 
+    <!--
+      Public key that update installers must be signed with (UpdateSignatureVerifier). The release workflow writes the
+      UPDATE_PUBLIC_KEY secret to a file and sets UpdatePublicKeyFile (an environment variable, so packaging/build-*.sh
+      pick it up too) plus RequireUpdatePublicKey=true. Local builds without it skip the signature check.
+    -->
+    <ItemGroup Condition="'$(UpdatePublicKeyFile)' != ''">
+      <EmbeddedResource Include="$(UpdatePublicKeyFile)" LogicalName="GameDock.UpdatePublicKey.pem" Link="UpdatePublicKey.pem" />
+    </ItemGroup>
+
+    <Target Name="CheckUpdatePublicKey" BeforeTargets="BeforeBuild">
+      <Error Condition="'$(UpdatePublicKeyFile)' != '' and !Exists('$(UpdatePublicKeyFile)')"
+             Text="UpdatePublicKeyFile '$(UpdatePublicKeyFile)' does not exist." />
+      <Error Condition="'$(RequireUpdatePublicKey)' == 'true' and '$(UpdatePublicKeyFile)' == ''"
+             Text="RequireUpdatePublicKey is set but UpdatePublicKeyFile is not: release builds must embed the update public key." />
+    </Target>
+
     <ItemGroup>
       <!-- Unit tests use the internal test hooks (custom HTTP transports, settings file path, JSON contexts). -->
       <InternalsVisibleTo Include="GameDock.Tests" />

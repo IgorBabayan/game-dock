@@ -26,7 +26,11 @@ public interface IUpdateService
     /// <summary>Returns the latest release if it is newer than <see cref="CurrentVersion"/>, otherwise <c>null</c>.</summary>
     Task<ReleaseInfo?> CheckForUpdateAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Downloads (and verifies) the installer, returning the local file path.</summary>
+    /// <summary>
+    /// Downloads and verifies the installer (size, SHA-256 and, in builds with the update public key, its signature),
+    /// returning the local file path.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The release has no installer, or it failed a check.</exception>
     Task<string> DownloadAsync(ReleaseInfo update, IProgress<DownloadProgress>? progress, CancellationToken cancellationToken = default);
 
     /// <summary>

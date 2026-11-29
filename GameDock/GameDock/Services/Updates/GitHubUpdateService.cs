@@ -12,6 +12,8 @@ namespace GameDock.Services.Updates;
 /// (created by <c>.github/workflows/release-installer.yml</c>) as the update source.
 /// Windows: the Inno Setup installer is downloaded and run silently. Linux / macOS: the portable build for this
 /// machine is only reported (the user downloads it from the release page).
+/// Builds that carry the update public key (all CI builds) only accept installers with a valid
+/// <c>&lt;installer&gt;.sig</c> made with the matching private key (<c>UPDATE_SIGNING_KEY</c>).
 /// </summary>
 public sealed partial class GitHubUpdateService : IUpdateService
 {
@@ -34,9 +36,22 @@ public sealed partial class GitHubUpdateService : IUpdateService
 
     private readonly IGitHubReleaseClient _releaseClient;
 
+    /// <summary>Loaded on the first download only: checking for updates never pays for parsing the key.</summary>
+    private readonly Lazy<ISignatureVerifier?> _signatureVerifier;
+
     public GitHubUpdateService(IGitHubReleaseClient releaseClient)
+        : this(releaseClient, UpdateSignatureVerifier.LoadEmbedded)
     {
+    }
+
+    /// <summary>Tests: a custom key (or none).</summary>
+    internal GitHubUpdateService(IGitHubReleaseClient releaseClient, Func<ISignatureVerifier?> signatureVerifierFactory)
+    {
+        ArgumentNullException.ThrowIfNull(releaseClient);
+        ArgumentNullException.ThrowIfNull(signatureVerifierFactory);
+
         _releaseClient = releaseClient;
+        _signatureVerifier = new Lazy<ISignatureVerifier?>(signatureVerifierFactory);
 
         var version = Assembly.GetEntryAssembly()?.GetName().Version ?? new Version(0, 0, 0);
         CurrentVersion = VersionHelper.Normalize(version);
@@ -69,7 +84,12 @@ public sealed partial class GitHubUpdateService : IUpdateService
         var installer = update.Installer
                         ?? throw new InvalidDataException($"The release has no {PlatformInfo.InstallerKind}.");
 
-        return _releaseClient.DownloadAsync(installer, DownloadFolder, progress, cancellationToken);
+        // null only for local builds without an embedded key: those have nothing to verify against.
+        var signatureVerifier = _signatureVerifier.Value;
+        if (signatureVerifier is null)
+            Debug.WriteLine("No update public key is built in: the installer signature is not checked.");
+
+        return _releaseClient.DownloadAsync(installer, DownloadFolder, progress, signatureVerifier, cancellationToken);
     }
 
     public void LaunchInstaller(string installerPath)
