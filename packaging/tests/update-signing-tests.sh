@@ -30,6 +30,7 @@ expect_fail() {
 # Keys
 openssl ecparam -name prime256v1 -genkey -noout -out "$WORK/ec.key"
 openssl pkey -in "$WORK/ec.key" -pubout -out "$WORK/ec.pub"
+openssl pkey -in "$WORK/ec.key" -out "$WORK/ec.pk8"
 openssl ecparam -name prime256v1 -genkey -noout -out "$WORK/other.key"
 openssl pkey -in "$WORK/other.key" -pubout -out "$WORK/other.pub"
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$WORK/rsa.key" 2> /dev/null
@@ -64,8 +65,16 @@ expect_fail "check: missing public key" "UPDATE_PUBLIC_KEY secret is not set" \
   env -u UPDATE_PUBLIC_KEY UPDATE_SIGNING_KEY="$(cat "$WORK/ec.key")" bash "$SCRIPT" check
 expect_fail "check: garbage secret" "neither a PEM key" \
   env UPDATE_SIGNING_KEY="$(cat "$WORK/ec.key")" UPDATE_PUBLIC_KEY="not a key" bash "$SCRIPT" check
-expect_fail "check: private key given as public key" "is not a public key" \
+expect_fail "check: private key given as public key" "holds a private key" \
   with_keys "$WORK/ec.key" "$WORK/ec.key" bash "$SCRIPT" check
+expect_fail "check: PKCS#8 private key given as public key" "holds a private key" \
+  with_keys "$WORK/ec.key" "$WORK/ec.pk8" bash "$SCRIPT" check
+expect_fail "check: base64 private key given as public key" "holds a private key" \
+  env UPDATE_SIGNING_KEY="$(cat "$WORK/ec.key")" UPDATE_PUBLIC_KEY="$(openssl base64 -A -in "$WORK/ec.key")" \
+  bash "$SCRIPT" check
+expect_fail "check: certificate-like garbage as public key" "is not a public key" \
+  env UPDATE_SIGNING_KEY="$(cat "$WORK/ec.key")" \
+  UPDATE_PUBLIC_KEY="$(printf -- '-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----')" bash "$SCRIPT" check
 expect_fail "check: Ed25519" "Ed25519 is not supported" \
   with_keys "$WORK/ed.key" "$WORK/ed.pub" bash "$SCRIPT" check
 expect_fail "check: RSA-1024" "at least 2048" \

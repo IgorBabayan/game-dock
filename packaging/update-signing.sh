@@ -43,6 +43,11 @@ decode() {
 public_key() {
   local out="$1" text bits
   decode UPDATE_PUBLIC_KEY "$WORK/public.in"
+  # Some OpenSSL 3 builds accept a private key for -pubin and silently use its public half: refuse it explicitly,
+  # so the signing key can never end up embedded in (or confused with) the public one.
+  if grep -q -- "PRIVATE KEY-----" "$WORK/public.in"; then
+    die "UPDATE_PUBLIC_KEY holds a private key; it must be the public key ('BEGIN PUBLIC KEY')."
+  fi
   openssl pkey -pubin -in "$WORK/public.in" -out "$out" 2>/dev/null ||
     die "UPDATE_PUBLIC_KEY is not a public key (expected a 'BEGIN PUBLIC KEY' PEM block)."
 
