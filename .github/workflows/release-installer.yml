@@ -51,12 +51,12 @@ jobs:
 
     steps:
       - name: Checkout merged commit
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
@@ -72,9 +72,14 @@ jobs:
         if: runner.os == 'Linux'
         run: bash packaging/tests/update-signing-tests.sh
 
+      # Keeps every action on a Node 24 major (GitHub deprecated Node 20 actions).
+      - name: Test workflow action versions
+        if: runner.os == 'Linux'
+        run: bash packaging/tests/workflow-actions-tests.sh
+
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-results-${{ matrix.os }}
           path: TestResults/*.trx
@@ -92,7 +97,7 @@ jobs:
 
     steps:
       - name: Checkout merged commit
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
 
@@ -125,12 +130,12 @@ jobs:
 
     steps:
       - name: Checkout merged commit
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.version.outputs.commit }}
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
@@ -182,7 +187,7 @@ jobs:
           Get-ChildItem dist
 
       - name: Upload workflow artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: GameDock-${{ needs.version.outputs.version }}-windows
           path: dist/*.exe
@@ -198,12 +203,12 @@ jobs:
 
     steps:
       - name: Checkout merged commit
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.version.outputs.commit }}
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
@@ -224,7 +229,7 @@ jobs:
         run: bash packaging/build-linux.sh ${{ matrix.rid }} ${{ needs.version.outputs.version }} dist
 
       - name: Upload workflow artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: GameDock-${{ needs.version.outputs.version }}-${{ matrix.rid }}
           path: dist/*.tar.gz
@@ -240,12 +245,12 @@ jobs:
 
     steps:
       - name: Checkout merged commit
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.version.outputs.commit }}
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
@@ -266,7 +271,7 @@ jobs:
         run: bash packaging/build-macos.sh ${{ matrix.rid }} ${{ needs.version.outputs.version }} dist
 
       - name: Upload workflow artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: GameDock-${{ needs.version.outputs.version }}-${{ matrix.rid }}
           path: dist/*.zip
@@ -278,14 +283,14 @@ jobs:
 
     steps:
       - name: Checkout signing script
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.version.outputs.commit }}
           sparse-checkout: packaging
           path: source
 
       - name: Download build artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: dist
           pattern: GameDock-${{ needs.version.outputs.version }}-*
@@ -301,7 +306,7 @@ jobs:
         run: ls -la dist
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.version.outputs.tag }}
           name: App Launcher ${{ needs.version.outputs.version }}
