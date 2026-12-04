@@ -155,10 +155,24 @@
                                Stretch="UniformToFill"
                                RenderOptions.BitmapInterpolationMode="HighQuality" />
                         <StackPanel Grid.Column="1" Margin="12,0,8,0" VerticalAlignment="Center">
-                            <TextBlock FontSize="18"
-                                       FontWeight="SemiBold"
-                                       Text="{Binding Name}"
-                                       TextTrimming="CharacterEllipsis" />
+                            <!-- name + GitHub link -->
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock MaxWidth="170"
+                                           VerticalAlignment="Center"
+                                           FontSize="18"
+                                           FontWeight="SemiBold"
+                                           Text="{Binding Name}"
+                                           TextTrimming="CharacterEllipsis" />
+                                <Button Margin="8,0,0,0"
+                                        Padding="4,2"
+                                        VerticalAlignment="Center"
+                                        FontSize="12"
+                                        Theme="{StaticResource ExternalLinkButton}"
+                                        Content="GitHub"
+                                        ToolTip.Tip="{Binding App.RepositoryUrl}"
+                                        AutomationProperties.Name="Open the GitHub page"
+                                        Command="{Binding OpenGitHubCommand}" />
+                            </StackPanel>
                             <TextBlock Margin="0,1,0,0"
                                        FontSize="11"
                                        Foreground="{StaticResource TaglineForegroundBrush}"
@@ -248,7 +262,23 @@
                            RenderOptions.BitmapInterpolationMode="HighQuality" />
 
                     <StackPanel Grid.Column="2" Margin="12,0,12,0" VerticalAlignment="Center">
-                        <TextBlock FontSize="15" FontWeight="SemiBold" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock MaxWidth="220"
+                                       VerticalAlignment="Center"
+                                       FontSize="15"
+                                       FontWeight="SemiBold"
+                                       Text="{Binding Name}"
+                                       TextTrimming="CharacterEllipsis" />
+                            <Button Margin="8,0,0,0"
+                                    Padding="4,2"
+                                    VerticalAlignment="Center"
+                                    FontSize="12"
+                                    Theme="{StaticResource ExternalLinkButton}"
+                                    Content="GitHub"
+                                    ToolTip.Tip="{Binding App.RepositoryUrl}"
+                                    AutomationProperties.Name="Open the GitHub page"
+                                    Command="{Binding OpenGitHubCommand}" />
+                        </StackPanel>
                         <TextBlock FontSize="12"
                                    Foreground="{StaticResource TaglineForegroundBrush}"
                                    Text="{Binding Tagline}"

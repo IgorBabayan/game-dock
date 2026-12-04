@@ -71,23 +71,6 @@ public static partial class AppCatalog
         },
         new ManagedApp
         {
-            Id = "sr-save-editor",
-            Name = "SR Save Editor",
-            NameAccent = "SR",
-            NameRest = " Save Editor",
-            Tagline = "Space Rangers 2 HD save editor",
-            Description = "Edit your ranger's money, skills, ship hull, equipment, weapons, artefacts and cargo.",
-            AccentColor = "#F29A1F",
-            IconUri = "avares://GameDock/Assets/Apps/sr-save-editor.png",
-            Owner = Owner,
-            Repository = "sr-save-editor",
-            InnoAppId = "{6E0B7D52-3A41-4C8B-9F27-5B1E2C7A9D13}",
-            ExeName = "SR.SaveEditor.exe",
-            // SR.SaveEditor-Setup-0.1.0.exe
-            InstallerAssetPattern = Installer(SrSaveEditorInstaller, "SR.SaveEditor-")
-        },
-        new ManagedApp
-        {
             Id = "scroll-keepers",
             Name = "Scroll Keeper",
             NameAccent = "Scroll",
@@ -153,9 +136,6 @@ public static partial class AppCatalog
 
     [GeneratedRegex(@"^LE\.SaveEditor-Setup.*\.exe$", PatternOptions)]
     private static partial Regex LeSaveEditorInstaller();
-
-    [GeneratedRegex(@"^SR\.SaveEditor-Setup.*\.exe$", PatternOptions)]
-    private static partial Regex SrSaveEditorInstaller();
 
     [GeneratedRegex(@"^ScrollKeeper-Setup.*\.exe$", PatternOptions)]
     private static partial Regex ScrollKeeperInstaller();
