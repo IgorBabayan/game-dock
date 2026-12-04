@@ -25,10 +25,10 @@
 
         <Style Selector="ToolTip">
             <Setter Property="Foreground" Value="{StaticResource WindowForegroundBrush}" />
-            <Setter Property="Background" Value="{StaticResource CardBackgroundBrush}" />
+            <Setter Property="Background" Value="{StaticResource PopupBackgroundBrush}" />
             <Setter Property="BorderBrush" Value="{StaticResource ControlBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="CornerRadius" Value="6" />
             <Setter Property="Padding" Value="8,4" />
         </Style>
 
@@ -36,13 +36,13 @@
         <Style Selector="TextBox.search">
             <Setter Property="Foreground" Value="{StaticResource WindowForegroundBrush}" />
             <Setter Property="Background" Value="{StaticResource ControlBackgroundBrush}" />
-            <Setter Property="BorderBrush" Value="{StaticResource ControlBorderBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource ControlBackgroundBrush}" />
             <Setter Property="CaretBrush" Value="{StaticResource WindowForegroundBrush}" />
             <Setter Property="SelectionBrush" Value="{StaticResource AccentBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="0" />
-            <Setter Property="Height" Value="34" />
-            <Setter Property="MinHeight" Value="34" />
+            <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
+            <Setter Property="Height" Value="38" />
+            <Setter Property="MinHeight" Value="38" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
@@ -60,12 +60,12 @@
         </Style>
 
         <Style Selector="ProgressBar">
-            <Setter Property="Height" Value="3" />
-            <Setter Property="MinHeight" Value="3" />
+            <Setter Property="Height" Value="4" />
+            <Setter Property="MinHeight" Value="4" />
             <Setter Property="MinWidth" Value="0" />
-            <Setter Property="CornerRadius" Value="0" />
-            <Setter Property="Foreground" Value="{StaticResource PrimaryButtonBackgroundBrush}" />
-            <Setter Property="Background" Value="{StaticResource ControlBorderBrush}" />
+            <Setter Property="CornerRadius" Value="2" />
+            <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+            <Setter Property="Background" Value="{StaticResource ButtonBackgroundBrush}" />
             <Setter Property="BorderThickness" Value="0" />
         </Style>
     </Application.Styles>

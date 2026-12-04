@@ -71,7 +71,6 @@ public class AppCatalogTests
         yield return ("ed-assistant", windows ? "ED.Assistant-1.0.42-win-x64-setup.exe" : $"ED.Assistant-1.0.42-{rid}.tar.gz");
         yield return ("gd-save-editor", windows ? "GD.SaveEditor-Setup-0.1.12.exe" : $"GD.SaveEditor-0.1.12-{rid}.tar.gz");
         yield return ("le-save-editor", windows ? "LE.SaveEditor-Setup-0.1.7.exe" : $"LE.SaveEditor-0.1.7-{rid}.zip");
-        yield return ("sr-save-editor", windows ? "SR.SaveEditor-Setup-0.1.0.exe" : $"SR.SaveEditor-0.1.0-{rid}.{(OperatingSystem.IsMacOS() ? "zip" : "tar.gz")}");
         yield return ("scroll-keepers", windows ? "ScrollKeeper-Setup-0.1.12.exe" : $"ScrollKeeper-0.1.12-{rid}.tgz");
         yield return ("navigator", windows ? "Navigator-1.0.3-win-x64-setup.exe" : $"Navigator-1.0.3-{rid}.tar.gz");
         yield return ("exile-lens", windows ? "ExileLens-1.2.3-win-x64-setup.exe" : $"ExileLens-1.2.3-{rid}.zip");
@@ -111,25 +110,9 @@ public class AppCatalogTests
     }
 
     [Fact]
-    public void SrSaveEditor_IsRegisteredWithItsInstallerMetadata()
+    public void SrSaveEditor_IsNoLongerInTheCatalog()
     {
-        var app = Assert.Single(AppCatalog.All, a => a.Id == "sr-save-editor");
-
-        // Must match installer/SR.SaveEditor.iss of IgorBabayan/sr-save-editor (AppId and AppExeName).
-        Assert.Equal("{6E0B7D52-3A41-4C8B-9F27-5B1E2C7A9D13}", app.InnoAppId);
-        Assert.Equal("SR.SaveEditor.exe", app.ExeName);
-        Assert.Equal("https://github.com/IgorBabayan/sr-save-editor", app.RepositoryUrl.AbsoluteUri);
-    }
-
-    [Theory]
-    [InlineData("SR.SaveEditor-Setup-0.1.0.exe.sig")]
-    [InlineData("GD.SaveEditor-Setup-0.1.0.exe")]
-    [InlineData("SR.SaveEditor-0.1.0-unknown-rid.tar.gz")]
-    public void SrSaveEditor_InstallerAssetPattern_RejectsForeignAssets(string assetName)
-    {
-        var app = Assert.Single(AppCatalog.All, a => a.Id == "sr-save-editor");
-
-        Assert.DoesNotMatch(app.InstallerAssetPattern, assetName);
+        Assert.DoesNotContain(AppCatalog.All, a => a.Id == "sr-save-editor");
     }
 
     [Fact]

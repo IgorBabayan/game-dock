@@ -17,7 +17,7 @@ public static class PlatformInfo
     public static string InstallerKind { get; } = OperatingSystem.IsWindows() ? "Windows installer" : $"{OsName} build";
 
     /// <summary>Card status when the latest release has nothing for this platform.</summary>
-    public static string MissingInstallerStatus { get; } = $"NO {InstallerKind.ToUpperInvariant()}";
+    public static string MissingInstallerStatus { get; } = $"No {InstallerKind}";
 
     /// <summary>
     /// Per-user settings folder: <c>%APPDATA%\GameDock</c> on Windows (unchanged from earlier versions),

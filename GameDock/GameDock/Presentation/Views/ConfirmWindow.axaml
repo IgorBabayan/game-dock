@@ -28,8 +28,10 @@
                         <PathIcon Width="10" Height="10" Data="{StaticResource Icon.Close}" />
                     </Button>
                     <TextBlock x:Name="TitleText"
-                               Margin="18,0,0,0"
-                               Theme="{StaticResource MonoLabel}"
+                               Margin="20,0,0,0"
+                               VerticalAlignment="Center"
+                               FontSize="14"
+                               FontWeight="SemiBold"
                                Foreground="{StaticResource WindowForegroundBrush}" />
                 </DockPanel>
             </Border>
@@ -38,13 +40,15 @@
                        Grid.Row="1"
                        Margin="24,22,24,8"
                        FontSize="13"
+                       LineHeight="20"
+                       Foreground="{StaticResource BodyForegroundBrush}"
                        TextWrapping="Wrap" />
 
             <StackPanel Grid.Row="2" Margin="24,16,24,24" Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button x:Name="CancelButton"
                         Width="110"
-                        Theme="{StaticResource OutlineButton}"
-                        Content="CANCEL"
+                        Theme="{StaticResource SecondaryButton}"
+                        Content="Cancel"
                         IsCancel="True"
                         Click="OnCancelClick" />
                 <Button x:Name="ConfirmButton"

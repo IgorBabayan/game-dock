@@ -40,17 +40,18 @@
                         <PathIcon Width="10" Height="10" Data="{StaticResource Icon.Close}" />
                     </Button>
                     <TextBlock x:Name="TitleText"
-                               Margin="18,0,0,0"
-                               Theme="{StaticResource MonoLabel}"
-                               Text="SETTINGS"
+                               Margin="20,0,0,0"
+                               VerticalAlignment="Center"
+                               FontSize="14"
+                               FontWeight="SemiBold"
+                               Text="Settings"
                                Foreground="{StaticResource WindowForegroundBrush}" />
                 </DockPanel>
             </Border>
 
             <!-- Updates -->
             <StackPanel Grid.Row="1" Margin="24,22,24,8">
-                <TextBlock Theme="{StaticResource MonoLabel}" Text="APP LAUNCHER UPDATES" Margin="0,0,0,14"
-                           Foreground="{StaticResource MutedForegroundBrush}" />
+                <TextBlock Theme="{StaticResource CapsLabel}" Text="APP LAUNCHER UPDATES" Margin="0,0,0,14" />
 
                 <CheckBox Content="Update App Launcher automatically on start" IsChecked="{Binding AutoUpdate}" />
                 <TextBlock Margin="28,4,0,0" Theme="{StaticResource SecondaryText}"
@@ -80,14 +81,14 @@
                 </TextBlock>
 
                 <Border Margin="0,20,0,0" Padding="16" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1"
+                        CornerRadius="{StaticResource CardCornerRadius}"
                         Background="{StaticResource CardBackgroundBrush}">
                     <StackPanel>
-                        <TextBlock Theme="{StaticResource MonoLabel}" Text="{Binding CurrentVersionText}"
-                                   Foreground="{StaticResource WindowForegroundBrush}" />
+                        <TextBlock FontSize="13" FontWeight="SemiBold" Text="{Binding CurrentVersionText}" />
                         <StackPanel Margin="0,12,0,0" Orientation="Horizontal">
-                            <Button Theme="{StaticResource OutlineButton}" Content="CHECK FOR UPDATES"
+                            <Button Theme="{StaticResource SecondaryButton}" Content="Check for updates"
                                     Command="{Binding CheckForUpdatesCommand}" />
-                            <Button Margin="8,0,0,0" Theme="{StaticResource PrimaryButton}" Content="DOWNLOAD AND UPDATE"
+                            <Button Margin="8,0,0,0" Theme="{StaticResource PrimaryButton}" Content="Download and update"
                                     Command="{Binding DownloadAndUpdateCommand}"
                                     IsVisible="{Binding HasAvailableUpdate}" />
                         </StackPanel>
@@ -103,8 +104,8 @@
 
             <!-- Buttons -->
             <StackPanel Grid.Row="2" Margin="24,16,24,24" Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button Width="110" Theme="{StaticResource OutlineButton}" Content="CANCEL" Command="{Binding CancelCommand}" />
-                <Button Width="110" Margin="8,0,0,0" Theme="{StaticResource PrimaryButton}" Content="SAVE"
+                <Button Width="110" Theme="{StaticResource SecondaryButton}" Content="Cancel" Command="{Binding CancelCommand}" />
+                <Button Width="110" Margin="8,0,0,0" Theme="{StaticResource PrimaryButton}" Content="Save"
                         IsDefault="True" Command="{Binding SaveCommand}" />
             </StackPanel>
 

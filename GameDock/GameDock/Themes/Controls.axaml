@@ -5,6 +5,7 @@
         Shared control themes of App Launcher. Brushes come from Themes/Colors.axaml, icons from Themes/Icons.axaml.
         Keyed ControlThemes replace the WPF keyed styles: use them with Theme="{StaticResource Name}".
         Themes keyed by {x:Type ...} replace the Fluent look of that control everywhere.
+        Templates are kept flat (one Border + presenter, no shadows or effects) so cards stay cheap to create and render.
     -->
 
     <ResourceDictionary.MergedDictionaries>
@@ -13,23 +14,25 @@
         <ResourceInclude Source="avares://GameDock/Themes/Icons.axaml" />
     </ResourceDictionary.MergedDictionaries>
 
-    <!-- Segoe UI on Windows; the bundled Inter font ($Default) on Linux and macOS. -->
-    <FontFamily x:Key="UiFont">Segoe UI Variable Text, Segoe UI, $Default</FontFamily>
-    <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas, Menlo, SF Mono, DejaVu Sans Mono, Liberation Mono, Noto Sans Mono, $Default</FontFamily>
+    <!-- Bundled Inter (Program.WithInterFont) on every platform, so the launcher looks the same everywhere. -->
+    <FontFamily x:Key="UiFont">fonts:Inter#Inter, $Default</FontFamily>
+
+    <CornerRadius x:Key="ControlCornerRadius">8</CornerRadius>
+    <CornerRadius x:Key="CardCornerRadius">12</CornerRadius>
 
     <!-- ===== Fluent text box colors (the search / number boxes keep the Fluent template, recolored) ===== -->
-    <SolidColorBrush x:Key="TextControlForeground" Color="#E8E9EC" />
-    <SolidColorBrush x:Key="TextControlForegroundPointerOver" Color="#E8E9EC" />
-    <SolidColorBrush x:Key="TextControlForegroundFocused" Color="#E8E9EC" />
-    <SolidColorBrush x:Key="TextControlBackground" Color="#0F1013" />
-    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#0F1013" />
-    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#0F1013" />
-    <SolidColorBrush x:Key="TextControlBorderBrush" Color="#34363C" />
-    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#5A5D66" />
-    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#7AA7FF" />
-    <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#6B6E76" />
-    <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#6B6E76" />
-    <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#6B6E76" />
+    <SolidColorBrush x:Key="TextControlForeground" Color="#E8EBF2" />
+    <SolidColorBrush x:Key="TextControlForegroundPointerOver" Color="#E8EBF2" />
+    <SolidColorBrush x:Key="TextControlForegroundFocused" Color="#E8EBF2" />
+    <SolidColorBrush x:Key="TextControlBackground" Color="#1E222D" />
+    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#1E222D" />
+    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#1E222D" />
+    <SolidColorBrush x:Key="TextControlBorderBrush" Color="#1E222D" />
+    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#4A5164" />
+    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#8175F5" />
+    <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#8791A7" />
+    <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#8791A7" />
+    <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#8791A7" />
     <Thickness x:Key="TextControlBorderThemeThicknessFocused">1</Thickness>
 
     <!-- ===== Text ===== -->
@@ -40,40 +43,41 @@
         <Setter Property="Foreground" Value="{StaticResource SecondaryForegroundBrush}" />
     </ControlTheme>
 
-    <!-- Small upper-case monospace label: versions, section headers, footer. -->
-    <ControlTheme x:Key="MonoLabel" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
-        <Setter Property="FontSize" Value="11" />
+    <!-- "Your library" -->
+    <ControlTheme x:Key="PageTitle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="30" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Foreground" Value="{StaticResource SecondaryForegroundBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource WindowForegroundBrush}" />
+    </ControlTheme>
+
+    <!-- "Installed applications", dialog titles -->
+    <ControlTheme x:Key="SectionTitle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="18" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{StaticResource WindowForegroundBrush}" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </ControlTheme>
 
-    <ControlTheme x:Key="SectionHeader" TargetType="TextBlock" BasedOn="{StaticResource MonoLabel}">
-        <Setter Property="Margin" Value="0,24,0,10" />
+    <!-- Small caps label: "WORKSPACE", "PREFERENCES", settings groups. -->
+    <ControlTheme x:Key="CapsLabel" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="LetterSpacing" Value="0.6" />
         <Setter Property="Foreground" Value="{StaticResource MutedForegroundBrush}" />
-    </ControlTheme>
-
-    <!-- Outlined chip such as "AVAILABLE TO INSTALL". -->
-    <ControlTheme x:Key="Chip" TargetType="Border">
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="BorderBrush" Value="{StaticResource ChipForegroundBrush}" />
-        <Setter Property="Padding" Value="6,2" />
-        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="VerticalAlignment" Value="Center" />
     </ControlTheme>
 
     <!-- ===== Buttons ===== -->
 
-    <!-- Outlined monospace button ("OPEN", "INSTALL", "CANCEL"): hover darkens the background and lightens the border. -->
-    <ControlTheme x:Key="OutlineButton" TargetType="Button">
-        <Setter Property="Foreground" Value="{StaticResource WindowForegroundBrush}" />
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderBrush" Value="{StaticResource ControlBorderBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="0" />
-        <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
-        <Setter Property="FontSize" Value="12" />
-        <Setter Property="FontWeight" Value="Bold" />
+    <!-- Filled neutral button ("Open application", "Check for updates", "Cancel"). -->
+    <ControlTheme x:Key="SecondaryButton" TargetType="Button">
+        <Setter Property="Foreground" Value="{StaticResource ButtonForegroundBrush}" />
+        <Setter Property="Background" Value="{StaticResource ButtonBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Height" Value="34" />
         <Setter Property="Padding" Value="14,0" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
@@ -81,7 +85,7 @@
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusAdorner">
             <FocusAdornerTemplate>
-                <Border Margin="-2" BorderBrush="{StaticResource AccentBrush}" BorderThickness="1" />
+                <Border Margin="-3" CornerRadius="10" BorderBrush="{StaticResource AccentBrush}" BorderThickness="1.5" />
             </FocusAdornerTemplate>
         </Setter>
         <Setter Property="Template">
@@ -104,67 +108,65 @@
 
         <Style Selector="^:pointerover /template/ Border#Bd">
             <Setter Property="Background" Value="{StaticResource ButtonHoverBackgroundBrush}" />
-            <Setter Property="BorderBrush" Value="{StaticResource ControlHoverBorderBrush}" />
         </Style>
         <Style Selector="^:pressed /template/ Border#Bd">
             <Setter Property="Background" Value="{StaticResource ButtonPressedBackgroundBrush}" />
         </Style>
         <Style Selector="^:disabled">
-            <Setter Property="Opacity" Value="0.4" />
+            <Setter Property="Opacity" Value="0.45" />
         </Style>
     </ControlTheme>
 
-    <!-- Filled light button for the action that matters most ("UPDATE", "SAVE"): keeps its colors and only fades on hover. -->
-    <ControlTheme x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource OutlineButton}">
-        <Setter Property="Foreground" Value="{StaticResource PrimaryButtonForegroundBrush}" />
-        <Setter Property="Background" Value="{StaticResource PrimaryButtonBackgroundBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource PrimaryButtonBackgroundBrush}" />
+    <!-- Violet button for the action that matters most ("Update all", "Update to v1.0.48", "Save"). -->
+    <ControlTheme x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+        <Setter Property="Foreground" Value="{StaticResource AccentForegroundBrush}" />
+        <Setter Property="Background" Value="{StaticResource AccentBrush}" />
 
-        <!-- Undo the outline hover colors, fade instead. -->
         <Style Selector="^:pointerover /template/ Border#Bd">
-            <Setter Property="Background" Value="{Binding $parent[Button].Background}" />
-            <Setter Property="BorderBrush" Value="{Binding $parent[Button].BorderBrush}" />
-            <Setter Property="Opacity" Value="0.88" />
+            <Setter Property="Background" Value="{StaticResource AccentHoverBrush}" />
         </Style>
         <Style Selector="^:pressed /template/ Border#Bd">
-            <Setter Property="Background" Value="{Binding $parent[Button].Background}" />
-            <Setter Property="Opacity" Value="0.75" />
+            <Setter Property="Background" Value="{StaticResource AccentPressedBrush}" />
         </Style>
     </ControlTheme>
 
-    <!-- Destructive confirm button ("REMOVE"). -->
-    <ControlTheme x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+    <!-- Destructive confirm button ("Remove"). -->
+    <ControlTheme x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
         <Setter Property="Foreground" Value="White" />
         <Setter Property="Background" Value="{StaticResource CloseButtonHoverBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource CloseButtonHoverBrush}" />
+
+        <Style Selector="^:pointerover /template/ Border#Bd">
+            <Setter Property="Background" Value="#D23A2A" />
+        </Style>
+        <Style Selector="^:pressed /template/ Border#Bd">
+            <Setter Property="Background" Value="{StaticResource CloseButtonPressedBrush}" />
+        </Style>
     </ControlTheme>
 
     <!--
-        Main action button of an app: outlined OPEN / INSTALL, or a filled UPDATE when the "update" class is set
-        (Classes.update="{Binding IsUpdateAvailable}").
+        Main action button of an app: neutral "Open application", or violet "Update to …" / "Install" when the
+        "accent" class is set (Classes.accent="{Binding IsPrimaryAccent}").
     -->
-    <ControlTheme x:Key="AppPrimaryButton" TargetType="Button" BasedOn="{StaticResource OutlineButton}">
-        <Style Selector="^.update">
-            <Setter Property="Foreground" Value="{StaticResource PrimaryButtonForegroundBrush}" />
-            <Setter Property="Background" Value="{StaticResource PrimaryButtonBackgroundBrush}" />
-            <Setter Property="BorderBrush" Value="{StaticResource PrimaryButtonBackgroundBrush}" />
+    <ControlTheme x:Key="AppPrimaryButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="Padding" Value="12,0" />
+
+        <Style Selector="^.accent">
+            <Setter Property="Foreground" Value="{StaticResource AccentForegroundBrush}" />
+            <Setter Property="Background" Value="{StaticResource AccentBrush}" />
         </Style>
-        <Style Selector="^.update:pointerover /template/ Border#Bd">
-            <Setter Property="Background" Value="{StaticResource PrimaryButtonBackgroundBrush}" />
-            <Setter Property="BorderBrush" Value="{StaticResource PrimaryButtonBackgroundBrush}" />
-            <Setter Property="Opacity" Value="0.88" />
+        <Style Selector="^.accent:pointerover /template/ Border#Bd">
+            <Setter Property="Background" Value="{StaticResource AccentHoverBrush}" />
         </Style>
-        <Style Selector="^.update:pressed /template/ Border#Bd">
-            <Setter Property="Background" Value="{StaticResource PrimaryButtonBackgroundBrush}" />
-            <Setter Property="Opacity" Value="0.75" />
+        <Style Selector="^.accent:pressed /template/ Border#Bd">
+            <Setter Property="Background" Value="{StaticResource AccentPressedBrush}" />
         </Style>
     </ControlTheme>
 
-    <!-- Square outlined icon button (refresh, "…"). Content is a PathIcon. -->
-    <ControlTheme x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource OutlineButton}">
-        <Setter Property="Width" Value="34" />
+    <!-- Icon button next to the main action ("…"). Content is a PathIcon. -->
+    <ControlTheme x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+        <Setter Property="Width" Value="40" />
         <Setter Property="Padding" Value="0" />
-        <Setter Property="FontWeight" Value="Normal" />
     </ControlTheme>
 
     <!-- Borderless small icon button (toast close). -->
@@ -176,7 +178,7 @@
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
             <ControlTemplate>
-                <Border Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4">
+                <Border Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6">
                     <ContentPresenter Name="PART_ContentPresenter"
                                       Content="{TemplateBinding Content}"
                                       HorizontalAlignment="Center"
@@ -193,18 +195,16 @@
         </Style>
     </ControlTheme>
 
-    <!-- Link-style text button (toast actions). -->
+    <!-- Text link ("Select all", "Manage", toast actions). -->
     <ControlTheme x:Key="TextLinkButton" TargetType="Button">
         <Setter Property="Foreground" Value="{StaticResource SecondaryForegroundBrush}" />
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
-        <Setter Property="FontSize" Value="11" />
-        <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Padding" Value="8,4" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Padding" Value="4,2" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusAdorner">
             <FocusAdornerTemplate>
-                <Border Margin="-2" BorderBrush="{StaticResource AccentBrush}" BorderThickness="1" />
+                <Border Margin="-2" CornerRadius="4" BorderBrush="{StaticResource AccentBrush}" BorderThickness="1" />
             </FocusAdornerTemplate>
         </Setter>
         <Setter Property="Template">
@@ -222,19 +222,16 @@
             <Setter Property="Foreground" Value="{StaticResource WindowForegroundBrush}" />
         </Style>
         <Style Selector="^:disabled">
-            <Setter Property="Opacity" Value="0.4" />
+            <Setter Property="Opacity" Value="0.45" />
         </Style>
     </ControlTheme>
 
-    <!--
-        Link button that opens an external page: text followed by a vector "↗" arrow. The arrow is drawn as a path
-        because the U+2197 glyph is missing from the mono fonts (Cascadia Mono, Consolas, …) and renders as a box.
-    -->
+    <!-- Link that opens an external page: text followed by a vector "↗" arrow ("GitHub releases ↗"). -->
     <ControlTheme x:Key="ExternalLinkButton" TargetType="Button" BasedOn="{StaticResource TextLinkButton}">
         <Setter Property="Template">
             <ControlTemplate>
                 <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
-                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                         <ContentPresenter Name="PART_ContentPresenter"
                                           Content="{TemplateBinding Content}"
                                           VerticalAlignment="Center"
@@ -250,21 +247,108 @@
         </Setter>
     </ControlTheme>
 
-    <!-- Grid / list switch: a pair of radio buttons that look like a segmented control. -->
+    <!--
+        Sidebar entry: a radio button with a label (Content) and an optional counter (Tag).
+        Checked = the section shown on the right.
+    -->
+    <ControlTheme x:Key="NavButton" TargetType="RadioButton">
+        <Setter Property="Foreground" Value="{StaticResource NavForegroundBrush}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Height" Value="40" />
+        <Setter Property="Padding" Value="16,0,16,0" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusAdorner">
+            <FocusAdornerTemplate>
+                <Border Margin="-2" CornerRadius="10" BorderBrush="{StaticResource AccentBrush}" BorderThickness="1" />
+            </FocusAdornerTemplate>
+        </Setter>
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Name="Bd" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                    <DockPanel>
+                        <ContentPresenter Name="Count"
+                                          DockPanel.Dock="Right"
+                                          VerticalAlignment="Center"
+                                          FontSize="13"
+                                          FontWeight="Normal"
+                                          Foreground="{StaticResource NavCountForegroundBrush}"
+                                          Content="{TemplateBinding Tag}" />
+                        <ContentPresenter Name="PART_ContentPresenter"
+                                          VerticalAlignment="Center"
+                                          Content="{TemplateBinding Content}"
+                                          RecognizesAccessKey="False" />
+                    </DockPanel>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+
+        <Style Selector="^:pointerover /template/ Border#Bd">
+            <Setter Property="Background" Value="{StaticResource ListItemHoverBackgroundBrush}" />
+        </Style>
+        <Style Selector="^:pointerover">
+            <Setter Property="Foreground" Value="{StaticResource WindowForegroundBrush}" />
+        </Style>
+        <Style Selector="^:checked /template/ Border#Bd">
+            <Setter Property="Background" Value="{StaticResource SelectionBackgroundBrush}" />
+        </Style>
+        <Style Selector="^:checked">
+            <Setter Property="Foreground" Value="{StaticResource NavSelectedForegroundBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+    </ControlTheme>
+
+    <!-- Sidebar entry that runs a command instead of switching the section ("Settings"). -->
+    <ControlTheme x:Key="NavActionButton" TargetType="Button">
+        <Setter Property="Foreground" Value="{StaticResource NavForegroundBrush}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Height" Value="40" />
+        <Setter Property="Padding" Value="16,0" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusAdorner">
+            <FocusAdornerTemplate>
+                <Border Margin="-2" CornerRadius="10" BorderBrush="{StaticResource AccentBrush}" BorderThickness="1" />
+            </FocusAdornerTemplate>
+        </Setter>
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Name="Bd" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                    <ContentPresenter Name="PART_ContentPresenter"
+                                      VerticalAlignment="Center"
+                                      HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                      Content="{TemplateBinding Content}"
+                                      RecognizesAccessKey="False" />
+                </Border>
+            </ControlTemplate>
+        </Setter>
+
+        <Style Selector="^:pointerover /template/ Border#Bd">
+            <Setter Property="Background" Value="{StaticResource ListItemHoverBackgroundBrush}" />
+        </Style>
+        <Style Selector="^:pointerover">
+            <Setter Property="Foreground" Value="{StaticResource WindowForegroundBrush}" />
+        </Style>
+    </ControlTheme>
+
+    <!-- Grid / list switch: a pair of radio buttons inside a rounded box (see "View controls"). -->
     <ControlTheme x:Key="SegmentRadioButton" TargetType="RadioButton">
-        <Setter Property="Width" Value="34" />
-        <Setter Property="Height" Value="34" />
+        <Setter Property="Width" Value="44" />
+        <Setter Property="Height" Value="30" />
         <Setter Property="Foreground" Value="{StaticResource SecondaryForegroundBrush}" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusAdorner">
             <FocusAdornerTemplate>
-                <Border Margin="-2" BorderBrush="{StaticResource AccentBrush}" BorderThickness="1" />
+                <Border Margin="-2" CornerRadius="8" BorderBrush="{StaticResource AccentBrush}" BorderThickness="1" />
             </FocusAdornerTemplate>
         </Setter>
         <Setter Property="Template">
             <ControlTemplate>
-                <Border Name="Bd" Background="{TemplateBinding Background}">
+                <Border Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6">
                     <ContentPresenter Name="PART_ContentPresenter"
                                       Content="{TemplateBinding Content}"
                                       HorizontalAlignment="Center"
@@ -276,14 +360,11 @@
         <Style Selector="^:pointerover">
             <Setter Property="Foreground" Value="{StaticResource WindowForegroundBrush}" />
         </Style>
-        <Style Selector="^:pointerover /template/ Border#Bd">
-            <Setter Property="Background" Value="{StaticResource ButtonHoverBackgroundBrush}" />
-        </Style>
         <Style Selector="^:checked">
-            <Setter Property="Foreground" Value="{StaticResource PrimaryButtonForegroundBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource WindowForegroundBrush}" />
         </Style>
         <Style Selector="^:checked /template/ Border#Bd">
-            <Setter Property="Background" Value="{StaticResource PrimaryButtonBackgroundBrush}" />
+            <Setter Property="Background" Value="{StaticResource ButtonHoverBackgroundBrush}" />
         </Style>
     </ControlTheme>
 
@@ -294,12 +375,14 @@
     <ControlTheme x:Key="DarkComboBoxItem" TargetType="ComboBoxItem">
         <Setter Property="Foreground" Value="{StaticResource WindowForegroundBrush}" />
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Padding" Value="10,7" />
+        <Setter Property="Padding" Value="10,8" />
+        <Setter Property="Margin" Value="4,1" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         <Setter Property="Template">
             <ControlTemplate>
                 <ContentPresenter Name="PART_ContentPresenter"
+                                  CornerRadius="6"
                                   Background="{TemplateBinding Background}"
                                   Padding="{TemplateBinding Padding}"
                                   Content="{TemplateBinding Content}"
@@ -315,22 +398,26 @@
         <Style Selector="^:selected /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="{StaticResource SelectionBackgroundBrush}" />
         </Style>
+        <Style Selector="^:selected">
+            <Setter Property="Foreground" Value="{StaticResource NavSelectedForegroundBrush}" />
+        </Style>
     </ControlTheme>
 
     <ControlTheme x:Key="DarkComboBox" TargetType="ComboBox">
         <Setter Property="Foreground" Value="{StaticResource WindowForegroundBrush}" />
         <Setter Property="Background" Value="{StaticResource ControlBackgroundBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource ControlBorderBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource ControlBackgroundBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="Height" Value="34" />
+        <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
+        <Setter Property="Height" Value="38" />
         <Setter Property="FontSize" Value="13" />
-        <Setter Property="Padding" Value="12,0,30,0" />
+        <Setter Property="Padding" Value="14,0,34,0" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="MaxDropDownHeight" Value="300" />
         <Setter Property="ItemContainerTheme" Value="{StaticResource DarkComboBoxItem}" />
         <Setter Property="FocusAdorner">
             <FocusAdornerTemplate>
-                <Border Margin="-2" BorderBrush="{StaticResource AccentBrush}" BorderThickness="1" />
+                <Border Margin="-3" CornerRadius="10" BorderBrush="{StaticResource AccentBrush}" BorderThickness="1.5" />
             </FocusAdornerTemplate>
         </Setter>
         <Setter Property="Template">
@@ -339,7 +426,8 @@
                     <Border Name="Bd"
                             Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}" />
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}" />
                     <ContentControl Margin="{TemplateBinding Padding}"
                                     HorizontalAlignment="Left"
                                     VerticalAlignment="Center"
@@ -348,10 +436,11 @@
                                     ContentTemplate="{TemplateBinding ItemTemplate}" />
                     <PathIcon Width="10"
                               Height="10"
-                              Margin="0,0,12,0"
+                              Margin="0,0,14,0"
                               HorizontalAlignment="Right"
                               VerticalAlignment="Center"
                               IsHitTestVisible="False"
+                              Foreground="{StaticResource SecondaryForegroundBrush}"
                               Data="{StaticResource Icon.ChevronDown}" />
                     <Popup Name="PART_Popup"
                            WindowManagerAddShadowHint="False"
@@ -361,8 +450,10 @@
                            Placement="Bottom"
                            IsLightDismissEnabled="True"
                            InheritsTransform="True">
-                        <Border Margin="0,2,0,0"
-                                Background="{StaticResource CardBackgroundBrush}"
+                        <Border Margin="0,4,0,0"
+                                Padding="0,3"
+                                CornerRadius="10"
+                                Background="{StaticResource PopupBackgroundBrush}"
                                 BorderBrush="{StaticResource ControlBorderBrush}"
                                 BorderThickness="1">
                             <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
@@ -394,8 +485,9 @@
                             Width="18"
                             Height="18"
                             VerticalAlignment="Center"
+                            CornerRadius="5"
                             Background="{StaticResource ControlBackgroundBrush}"
-                            BorderBrush="{StaticResource ControlBorderBrush}"
+                            BorderBrush="{StaticResource ControlHoverBorderBrush}"
                             BorderThickness="1">
                         <PathIcon Name="Mark"
                                   Width="11"
@@ -403,7 +495,7 @@
                                   HorizontalAlignment="Center"
                                   VerticalAlignment="Center"
                                   Data="{StaticResource Icon.Check}"
-                                  Foreground="{StaticResource PrimaryButtonForegroundBrush}"
+                                  Foreground="{StaticResource AccentForegroundBrush}"
                                   IsVisible="False" />
                     </Border>
                     <ContentPresenter Name="PART_ContentPresenter"
@@ -416,32 +508,34 @@
         </Setter>
 
         <Style Selector="^:checked /template/ Border#Box">
-            <Setter Property="Background" Value="{StaticResource PrimaryButtonBackgroundBrush}" />
-            <Setter Property="BorderBrush" Value="{StaticResource PrimaryButtonBackgroundBrush}" />
+            <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
         </Style>
         <Style Selector="^:checked /template/ PathIcon#Mark">
             <Setter Property="IsVisible" Value="True" />
         </Style>
         <Style Selector="^:pointerover /template/ Border#Box">
-            <Setter Property="BorderBrush" Value="{StaticResource ControlHoverBorderBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource NavCountForegroundBrush}" />
         </Style>
     </ControlTheme>
 
     <!-- ===== Context menu ===== -->
 
     <ControlTheme x:Key="{x:Type ContextMenu}" TargetType="ContextMenu">
-        <Setter Property="Background" Value="{StaticResource CardBackgroundBrush}" />
+        <Setter Property="Background" Value="{StaticResource PopupBackgroundBrush}" />
         <Setter Property="BorderBrush" Value="{StaticResource ControlBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="10" />
         <Setter Property="Foreground" Value="{StaticResource WindowForegroundBrush}" />
-        <Setter Property="Padding" Value="0,4" />
-        <Setter Property="MinWidth" Value="200" />
+        <Setter Property="Padding" Value="4" />
+        <Setter Property="MinWidth" Value="210" />
         <Setter Property="WindowManagerAddShadowHint" Value="False" />
         <Setter Property="Template">
             <ControlTemplate>
                 <Border Background="{TemplateBinding Background}"
                         BorderBrush="{TemplateBinding BorderBrush}"
                         BorderThickness="{TemplateBinding BorderThickness}"
+                        CornerRadius="{TemplateBinding CornerRadius}"
                         Padding="{TemplateBinding Padding}">
                     <ItemsPresenter Name="PART_ItemsPresenter"
                                     ItemsPanel="{TemplateBinding ItemsPanel}"
@@ -459,7 +553,7 @@
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
             <ControlTemplate>
-                <Border Name="Bd" Background="{TemplateBinding Background}" Padding="12,7,20,7">
+                <Border Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6" Padding="10,8,18,8">
                     <Grid ColumnDefinitions="26,*">
                         <ContentPresenter Name="PART_IconPresenter"
                                           Grid.Column="0"
@@ -467,6 +561,7 @@
                                           Height="13"
                                           HorizontalAlignment="Left"
                                           VerticalAlignment="Center"
+                                          Foreground="{StaticResource SecondaryForegroundBrush}"
                                           Content="{TemplateBinding Icon}" />
                         <ContentPresenter Name="PART_HeaderPresenter"
                                           Grid.Column="1"
@@ -486,14 +581,14 @@
             <Setter Property="Background" Value="{StaticResource ListItemHoverBackgroundBrush}" />
         </Style>
         <Style Selector="^:disabled">
-            <Setter Property="Opacity" Value="0.4" />
+            <Setter Property="Opacity" Value="0.45" />
         </Style>
     </ControlTheme>
 
     <ControlTheme x:Key="{x:Type Separator}" TargetType="Separator">
         <Setter Property="Background" Value="{StaticResource ControlBorderBrush}" />
         <Setter Property="Height" Value="1" />
-        <Setter Property="Margin" Value="0,4" />
+        <Setter Property="Margin" Value="6,4" />
         <Setter Property="Focusable" Value="False" />
         <Setter Property="Template">
             <ControlTemplate>

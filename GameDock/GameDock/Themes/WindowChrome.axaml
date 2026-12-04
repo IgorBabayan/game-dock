@@ -16,7 +16,7 @@
     <ControlTheme x:Key="CaptionButton" TargetType="Button">
         <Setter Property="Width" Value="46" />
         <Setter Property="Height" Value="32" />
-        <Setter Property="Foreground" Value="{StaticResource WindowForegroundBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource CaptionForegroundBrush}" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Focusable" Value="False" />
         <Setter Property="IsTabStop" Value="False" />
@@ -34,6 +34,9 @@
             </ControlTemplate>
         </Setter>
 
+        <Style Selector="^:pointerover">
+            <Setter Property="Foreground" Value="{StaticResource WindowForegroundBrush}" />
+        </Style>
         <Style Selector="^:pointerover /template/ Border#Bd">
             <Setter Property="Background" Value="{StaticResource CaptionButtonHoverBrush}" />
         </Style>
