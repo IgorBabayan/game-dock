@@ -16,7 +16,7 @@ using GameDock.Services.Updates;
 
 namespace GameDock.Presentation.ViewModels;
 
-/// <summary>Launcher window: the app cards, search / sort / view mode and the release check.</summary>
+/// <summary>Launcher window: sidebar sections, update banner, app cards, search / sort / view mode and the release check.</summary>
 public sealed partial class MainViewModel : ObservableObject
 {
     private static readonly TimeSpan ReleaseCheckTimeout = TimeSpan.FromSeconds(20);
@@ -33,6 +33,15 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>Last counts behind the batch buttons; notifications are raised only when they change.</summary>
     private BatchCounts _batch;
+
+    /// <summary>Last sidebar counters; notifications are raised only when they change.</summary>
+    private LibraryCounts _counts;
+
+    /// <summary>Apps of the current section before the search filter (for "Showing N of M").</summary>
+    private int _sectionTotal;
+
+    /// <summary>The lists were built at least once.</summary>
+    private bool _hasView;
 
     /// <summary>
     /// &gt; 0 while many cards change at once (refresh, activation): their InstalledStateChanged events are folded into
@@ -89,11 +98,15 @@ public sealed partial class MainViewModel : ObservableObject
         _isListView = settings.ViewMode == AppViewMode.List;
 #pragma warning restore MVVMTK0034
 
-        LauncherVersionText = $"APP LAUNCHER V{VersionHelper.Format(updateService.CurrentVersion)}";
+        LauncherVersionText = $"App Launcher v{VersionHelper.Format(updateService.CurrentVersion)}";
 
         // Keeps "Checked N min ago" current.
         _clock = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
-        _clock.Tick += (_, _) => OnPropertyChanged(nameof(LastCheckedText));
+        _clock.Tick += (_, _) =>
+        {
+            if (_lastChecked is not null)
+                OnPropertyChanged(nameof(LastCheckedText));
+        };
         _clock.Start();
 
         _autoUpdater.PropertyChanged += (_, e) =>
@@ -127,14 +140,74 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RefreshCommand))]
-    [NotifyPropertyChangedFor(nameof(LastCheckedText))]
+    [NotifyPropertyChangedFor(nameof(LastCheckedText), nameof(IsCheckedOk))]
     private bool _isRefreshing;
+
+    // ===== Sidebar =====
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAllSection), nameof(IsInstalledSection), nameof(IsUpdatesSection),
+        nameof(InstalledHeader))]
+    private LibrarySection _selectedSection;
+
+    public bool IsAllSection => SelectedSection == LibrarySection.All;
+
+    public bool IsInstalledSection => SelectedSection == LibrarySection.Installed;
+
+    public bool IsUpdatesSection => SelectedSection == LibrarySection.Updates;
+
+    public int AllCount => _counts.All;
+
+    public int InstalledCount => _counts.Installed;
+
+    /// <summary>Installed apps with a newer release (sidebar "Updates").</summary>
+    public int UpdatesCount => _counts.Updates;
+
+    // ===== Lists =====
+
+    /// <summary>Title of the first list: "Installed applications" or "Updates available".</summary>
+    public string InstalledHeader => LibraryView.InstalledHeader(SelectedSection);
 
     public bool HasInstalledApps => InstalledApps.Count > 0;
 
     public bool HasAvailableApps => AvailableApps.Count > 0;
 
     public bool HasNoMatches => InstalledApps.Count == 0 && AvailableApps.Count == 0;
+
+    /// <summary>Both lists are shown (spacing between them).</summary>
+    public bool HasBothLists => InstalledApps.Count > 0 && AvailableApps.Count > 0;
+
+    /// <summary>Shown instead of the lists when nothing is visible.</summary>
+    public string EmptyText => _sectionTotal > 0
+        ? "No applications match your search."
+        : SelectedSection switch
+        {
+            LibrarySection.Updates => "Everything is up to date.",
+            LibrarySection.Installed => "No applications are installed yet.",
+            _ => "No applications yet."
+        };
+
+    /// <summary>"Showing 6 of 7 installed applications".</summary>
+    public string ShowingText => LibraryView.ShowingText(SelectedSection, InstalledApps.Count + AvailableApps.Count, _sectionTotal);
+
+    // ===== Manage (multi-selection) =====
+
+    /// <summary>Cards show check boxes and the batch bar is visible.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ManageText))]
+    private bool _isManaging;
+
+    public string ManageText => IsManaging ? "Done" : "Manage";
+
+    /// <summary>"Select all", or "Clear selection" once every visible app is checked.</summary>
+    public string SelectAllText => AreAllVisibleSelected() ? "Clear selection" : "Select all";
+
+    public string SelectionText => _batch.Selected switch
+    {
+        0 => "Select applications to install, update or remove them together.",
+        1 => "1 selected",
+        var n => $"{n} selected"
+    };
 
     /// <summary>A batch (Install all / Update all / Install selected / Update selected) is running.</summary>
     [ObservableProperty]
@@ -146,58 +219,55 @@ public sealed partial class MainViewModel : ObservableObject
 
     public bool HasInstallable => _batch.CanInstallAll;
 
-    public string InstallAllText => AppBatch.Label("INSTALL ALL", _batch.Installable);
+    public string InstallAllText => AppBatch.Label("Install all", _batch.Installable);
 
+    /// <summary>Updates that can start now (the banner and "Update all").</summary>
     public int UpdateCount => _batch.Updatable;
 
     public bool HasUpdates => _batch.CanUpdateAll;
 
-    public string UpdateAllText => AppBatch.Label("UPDATE ALL", _batch.Updatable);
+    public string UpdatesTitle => LibraryView.UpdatesTitle(_batch.Updatable);
+
+    /// <summary>"ED Assistant  •  v1.0.48 is ready to install".</summary>
+    public string UpdatesDetail => LibraryView.UpdatesDetail(_apps
+        .Where(static a => a.CanUpdateNow)
+        .Select(static a => (a.Name, a.LatestVersionText ?? string.Empty))
+        .ToList());
 
     public bool HasRemovable => _batch.CanRemoveAll;
 
-    public string RemoveAllText => AppBatch.Label("REMOVE ALL", _batch.Removable);
+    public string RemoveAllText => AppBatch.Label("Remove all", _batch.Removable);
 
     /// <summary>Two or more apps are selected and at least one of them can be installed.</summary>
     public bool HasInstallableSelection => _batch.CanInstallSelected;
 
-    public string InstallSelectedText => AppBatch.Label("INSTALL SELECTED", _batch.SelectedInstallable);
+    public string InstallSelectedText => AppBatch.Label("Install selected", _batch.SelectedInstallable);
 
     /// <summary>Two or more apps are selected and at least one of them has an update.</summary>
     public bool HasUpdatableSelection => _batch.CanUpdateSelected;
 
-    public string UpdateSelectedText => AppBatch.Label("UPDATE SELECTED", _batch.SelectedUpdatable);
+    public string UpdateSelectedText => AppBatch.Label("Update selected", _batch.SelectedUpdatable);
 
     /// <summary>Two or more apps are selected and at least one of them is installed.</summary>
     public bool HasRemovableSelection => _batch.CanRemoveSelected;
 
-    public string RemoveSelectedText => AppBatch.Label("REMOVE SELECTED", _batch.SelectedRemovable);
+    public string RemoveSelectedText => AppBatch.Label("Remove selected", _batch.SelectedRemovable);
 
     public bool HasLauncherUpdate => _autoUpdater.AvailableUpdate is not null;
 
     public string LauncherVersionText { get; }
 
-    public Uri RepositoryUrl { get; } =
-        new($"https://github.com/{GitHubUpdateService.Owner}/{GitHubUpdateService.Repository}");
+    public Uri ReleasesUrl { get; } =
+        new($"https://github.com/{GitHubUpdateService.Owner}/{GitHubUpdateService.Repository}/releases");
 
-    public string LastCheckedText
-    {
-        get
-        {
-            if (IsRefreshing)
-                return "CHECKING FOR RELEASES…";
-            if (_lastChecked is not { } checkedAt)
-                return "NOT CHECKED YET";
+    /// <summary>Status bar: "Checked just now".</summary>
+    public string LastCheckedText => LibraryView.CheckedText(IsRefreshing, _lastChecked, DateTimeOffset.Now);
 
-            var elapsed = DateTimeOffset.Now - checkedAt;
-            var ago = elapsed.TotalMinutes < 1 ? "JUST NOW"
-                : elapsed.TotalHours < 1 ? $"{(int)elapsed.TotalMinutes} MIN AGO"
-                : elapsed.TotalDays < 1 ? $"{(int)elapsed.TotalHours} H AGO"
-                : $"{(int)elapsed.TotalDays} D AGO";
+    /// <summary>Green status dot: the last release check finished.</summary>
+    public bool IsCheckedOk => !IsRefreshing && _lastChecked is not null;
 
-            return $"CHECKED {ago} · USING GITHUB RELEASES";
-        }
-    }
+    /// <summary>Status bar: "7 installed  ·  1 update available".</summary>
+    public string SummaryText => LibraryView.Summary(_counts.Installed, _counts.Updates);
 
     /// <summary>Called once the window is shown: checks GitHub for the latest releases.</summary>
     public Task InitializeAsync() => RefreshAsync();
@@ -218,7 +288,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         // Usually nothing changed (this runs on window activation): then there is nothing to rebuild.
-        if (_isViewDirty || InstalledApps.Count + AvailableApps.Count == 0)
+        if (_isViewDirty || !_hasView)
             ApplyView();
     }
 
@@ -357,6 +427,32 @@ public sealed partial class MainViewModel : ObservableObject
     private Task OpenSettingsAsync() => _dialogs.ShowSettingsAsync();
 
     [RelayCommand]
+    private void ShowAllApps() => SelectedSection = LibrarySection.All;
+
+    [RelayCommand]
+    private void ShowInstalledApps() => SelectedSection = LibrarySection.Installed;
+
+    [RelayCommand]
+    private void ShowUpdates() => SelectedSection = LibrarySection.Updates;
+
+    [RelayCommand]
+    private void ToggleManage() => IsManaging = !IsManaging;
+
+    /// <summary>Checks every visible app (and turns on Manage), or clears the selection if all are checked already.</summary>
+    [RelayCommand]
+    private void SelectAll()
+    {
+        var select = !AreAllVisibleSelected();
+        foreach (var app in InstalledApps)
+            app.IsSelected = select;
+        foreach (var app in AvailableApps)
+            app.IsSelected = select;
+
+        if (select)
+            IsManaging = true;
+    }
+
+    [RelayCommand]
     private void ShowGrid() => IsListView = false;
 
     [RelayCommand]
@@ -366,19 +462,33 @@ public sealed partial class MainViewModel : ObservableObject
     private void ClearSearch() => SearchText = string.Empty;
 
     [RelayCommand]
-    private void OpenRepository()
+    private void OpenReleases() => OpenUrl(ReleasesUrl);
+
+    private static void OpenUrl(Uri url)
     {
         try
         {
-            Process.Start(new ProcessStartInfo { FileName = RepositoryUrl.AbsoluteUri, UseShellExecute = true })?.Dispose();
+            Process.Start(new ProcessStartInfo { FileName = url.AbsoluteUri, UseShellExecute = true })?.Dispose();
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
         {
-            Debug.WriteLine($"Could not open {RepositoryUrl}: {ex.Message}");
+            Debug.WriteLine($"Could not open {url}: {ex.Message}");
         }
     }
 
     partial void OnSearchTextChanged(string value) => ApplyView();
+
+    partial void OnSelectedSectionChanged(LibrarySection value) => ApplyView();
+
+    /// <summary>Leaving Manage drops the selection, so hidden check boxes never drive a batch.</summary>
+    partial void OnIsManagingChanged(bool value)
+    {
+        if (value)
+            return;
+
+        foreach (var app in _apps)
+            app.IsSelected = false;
+    }
 
     partial void OnSelectedSortChanged(SortOption value)
     {
@@ -404,14 +514,18 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    /// <summary>Rebuilds both sections from the current search text and sort order.</summary>
+    /// <summary>Rebuilds both lists from the current section, search text and sort order.</summary>
     private void ApplyView()
     {
+        var section = SelectedSection;
+        var inSection = _apps.Where(a => LibraryView.Includes(section, a.IsInstalled, a.IsUpdateAvailable)).ToList();
+        _sectionTotal = inSection.Count;
+
         var query = SearchText.Trim();
-        var visible = _apps.Where(a => query.Length == 0
-                                       || a.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
-                                       || a.Tagline.Contains(query, StringComparison.OrdinalIgnoreCase)
-                                       || a.Description.Contains(query, StringComparison.OrdinalIgnoreCase));
+        var visible = inSection.Where(a => query.Length == 0
+                                           || a.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                                           || a.Tagline.Contains(query, StringComparison.OrdinalIgnoreCase)
+                                           || a.Description.Contains(query, StringComparison.OrdinalIgnoreCase));
 
         visible = SelectedSort.Mode switch
         {
@@ -426,10 +540,18 @@ public sealed partial class MainViewModel : ObservableObject
         Sync(InstalledApps, list.Where(a => a.IsInstalled).ToList());
         Sync(AvailableApps, list.Where(a => !a.IsInstalled).ToList());
 
+        _hasView = true;
+
         OnPropertyChanged(nameof(HasInstalledApps));
         OnPropertyChanged(nameof(HasAvailableApps));
         OnPropertyChanged(nameof(HasNoMatches));
+        OnPropertyChanged(nameof(HasBothLists));
+        OnPropertyChanged(nameof(EmptyText));
+        OnPropertyChanged(nameof(ShowingText));
+        OnPropertyChanged(nameof(SelectAllText));
         OnUpdatesChanged();
+        // Which apps have updates may change without the count changing (e.g. after a release check).
+        OnPropertyChanged(nameof(UpdatesDetail));
     }
 
     /// <summary>
@@ -466,18 +588,59 @@ public sealed partial class MainViewModel : ObservableObject
         switch (e.PropertyName)
         {
             case nameof(AppCardViewModel.IsUpdateAvailable):
+                // An app that was just updated leaves the Updates section (one rebuild at the end while suspended).
+                if (SelectedSection != LibrarySection.Updates)
+                    OnUpdatesChanged();
+                else if (_viewUpdateSuspensions == 0)
+                    ApplyView();
+                else
+                    _isViewDirty = true;
+                break;
             case nameof(AppCardViewModel.IsInstalled):
             case nameof(AppCardViewModel.CanInstall):
             case nameof(AppCardViewModel.IsBusy):
+                OnUpdatesChanged();
+                break;
             case nameof(AppCardViewModel.IsSelected):
                 OnUpdatesChanged();
+                OnPropertyChanged(nameof(SelectAllText));
                 break;
         }
     }
 
-    /// <summary>Recounts the batch buttons; raises notifications only if a count changed.</summary>
+    private bool AreAllVisibleSelected()
+    {
+        if (InstalledApps.Count + AvailableApps.Count == 0)
+            return false;
+
+        foreach (var app in InstalledApps)
+        {
+            if (!app.IsSelected)
+                return false;
+        }
+
+        foreach (var app in AvailableApps)
+        {
+            if (!app.IsSelected)
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Recounts the sidebar and the batch buttons; raises notifications only if a count changed.</summary>
     private void OnUpdatesChanged()
     {
+        var counts = LibraryView.Count(_apps, static a => a.IsInstalled, static a => a.IsUpdateAvailable);
+        if (counts != _counts)
+        {
+            _counts = counts;
+            OnPropertyChanged(nameof(AllCount));
+            OnPropertyChanged(nameof(InstalledCount));
+            OnPropertyChanged(nameof(UpdatesCount));
+            OnPropertyChanged(nameof(SummaryText));
+        }
+
         var batch = AppBatch.Count(
             _apps,
             static a => a.IsSelected,
@@ -495,7 +658,8 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(InstallAllText));
         OnPropertyChanged(nameof(UpdateCount));
         OnPropertyChanged(nameof(HasUpdates));
-        OnPropertyChanged(nameof(UpdateAllText));
+        OnPropertyChanged(nameof(UpdatesTitle));
+        OnPropertyChanged(nameof(UpdatesDetail));
         OnPropertyChanged(nameof(HasRemovable));
         OnPropertyChanged(nameof(RemoveAllText));
         OnPropertyChanged(nameof(HasInstallableSelection));
@@ -504,6 +668,7 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(UpdateSelectedText));
         OnPropertyChanged(nameof(HasRemovableSelection));
         OnPropertyChanged(nameof(RemoveSelectedText));
+        OnPropertyChanged(nameof(SelectionText));
 
         InstallAllCommand.NotifyCanExecuteChanged();
         UpdateAllCommand.NotifyCanExecuteChanged();

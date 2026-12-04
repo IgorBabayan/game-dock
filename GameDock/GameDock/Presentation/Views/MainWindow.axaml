@@ -10,16 +10,18 @@
         x:DataType="vm:MainViewModel"
         Title="App Launcher"
         Icon="/App.ico"
-        Width="1120"
-        Height="760"
-        MinWidth="720"
-        MinHeight="520"
+        Width="1240"
+        Height="840"
+        MinWidth="900"
+        MinHeight="600"
         WindowStartupLocation="CenterScreen"
         FontFamily="{StaticResource UiFont}"
         Background="{StaticResource WindowBackgroundBrush}"
         Foreground="{StaticResource WindowForegroundBrush}">
 
     <!--
+        Layout (see the "App Launcher — Library" design): title bar, sidebar (sections + settings), library page
+        (header, update banner, search / sort / view, app cards) and the status bar.
         The content extends into the title bar (see WindowChrome.cs): drag the title bar to move, double-click to
         maximize, resize from the edges. On Windows Minimize / Maximize / Close are drawn in the title bar.
     -->
@@ -28,14 +30,60 @@
         <KeyBinding Gesture="F5" Command="{Binding RefreshCommand}" />
     </Window.KeyBindings>
 
+    <Window.Styles>
+        <!-- Card / row frame: only the border color changes on hover (no shadows: nothing to re-render off-screen). -->
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="{StaticResource CardBackgroundBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{StaticResource CardCornerRadius}" />
+        </Style>
+        <Style Selector="Border.card:pointerover">
+            <Setter Property="BorderBrush" Value="{StaticResource CardHoverBorderBrush}" />
+        </Style>
+        <Style Selector="Border.card.selected">
+            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+        </Style>
+
+        <!-- State line of a card: green "Up to date", amber "Update available", violet "Available to install". -->
+        <Style Selector="TextBlock.status">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{StaticResource MutedForegroundBrush}" />
+        </Style>
+        <Style Selector="TextBlock.status.ok">
+            <Setter Property="Foreground" Value="{StaticResource SuccessForegroundBrush}" />
+        </Style>
+        <Style Selector="TextBlock.status.update">
+            <Setter Property="Foreground" Value="{StaticResource WarningForegroundBrush}" />
+        </Style>
+        <Style Selector="TextBlock.status.available">
+            <Setter Property="Foreground" Value="{StaticResource NavCountForegroundBrush}" />
+        </Style>
+
+        <!-- Status bar dot and text: green once the release check finished. -->
+        <Style Selector="Ellipse.checked">
+            <Setter Property="Fill" Value="{StaticResource FaintForegroundBrush}" />
+        </Style>
+        <Style Selector="Ellipse.checked.ok">
+            <Setter Property="Fill" Value="{StaticResource SuccessForegroundBrush}" />
+        </Style>
+        <Style Selector="TextBlock.checked">
+            <Setter Property="Foreground" Value="{StaticResource SecondaryForegroundBrush}" />
+        </Style>
+        <Style Selector="TextBlock.checked.ok">
+            <Setter Property="Foreground" Value="{StaticResource SuccessForegroundBrush}" />
+        </Style>
+    </Window.Styles>
+
     <Window.Resources>
-        <converters:WidthToColumnsConverter x:Key="WidthToColumnsConverter" MinCardWidth="330" MaxColumns="3" />
+        <!-- 1 to 4 cards per row, following the width of the scroll area. -->
+        <converters:WidthToColumnsConverter x:Key="WidthToColumnsConverter" MinCardWidth="330" MaxColumns="4" />
 
         <!--
             "…" menu shared by every card and row: created once and re-targeted when a "more" button is clicked,
             instead of one menu per card.
         -->
-        <ContextMenu x:Key="AppMenu" x:DataType="vm:AppCardViewModel" Placement="Bottom">
+        <ContextMenu x:Key="AppMenu" x:DataType="vm:AppCardViewModel" Placement="BottomEdgeAlignedRight">
             <MenuItem Header="Open" Command="{Binding OpenCommand}" IsVisible="{Binding IsInstalled}">
                 <MenuItem.Icon><PathIcon Width="13" Height="13" Data="{StaticResource Icon.Open}" /></MenuItem.Icon>
             </MenuItem>
@@ -64,44 +112,25 @@
             </MenuItem>
         </ContextMenu>
 
-        <!-- Status chip: blue "AVAILABLE TO INSTALL", amber "UPDATE AVAILABLE". -->
-        <ControlTheme x:Key="StatusChip" TargetType="Border" BasedOn="{StaticResource Chip}">
-            <Style Selector="^.update">
-                <Setter Property="BorderBrush" Value="{StaticResource WarningForegroundBrush}" />
-            </Style>
-        </ControlTheme>
-
-        <ControlTheme x:Key="StatusChipText" TargetType="TextBlock" BasedOn="{StaticResource MonoLabel}">
-            <Setter Property="FontSize" Value="10" />
-            <Setter Property="Foreground" Value="{StaticResource ChipForegroundBrush}" />
-            <Style Selector="^.update">
-                <Setter Property="Foreground" Value="{StaticResource WarningForegroundBrush}" />
-            </Style>
-        </ControlTheme>
-
-        <!-- App name drawn in two colors: "GD" in the app color + " Save Editor". -->
-        <DataTemplate x:Key="AppNameTemplate" x:DataType="vm:AppCardViewModel">
-            <TextBlock FontWeight="Bold" TextTrimming="CharacterEllipsis"><Run Text="{Binding NameAccent, Mode=OneWay}" Foreground="{Binding AccentBrush, Mode=OneWay}" /><Run Text="{Binding NameRest, Mode=OneWay}" /></TextBlock>
-        </DataTemplate>
-
         <!-- Progress shown while an app is being downloaded, installed or removed. -->
         <DataTemplate x:Key="BusyTemplate" x:DataType="vm:AppCardViewModel">
             <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                    <TextBlock Theme="{StaticResource MonoLabel}"
+                    <TextBlock FontSize="12"
+                               Foreground="{StaticResource SecondaryForegroundBrush}"
                                Text="{Binding BusyText}"
                                TextTrimming="CharacterEllipsis" />
                     <!-- Indeterminate only while busy: an indeterminate bar animates on every frame. -->
-                    <ProgressBar Margin="0,8,0,0"
+                    <ProgressBar Margin="0,7,0,0"
                                  Minimum="0"
                                  Maximum="100"
                                  Value="{Binding Progress, Mode=OneWay, TargetNullValue=0}"
                                  IsIndeterminate="{Binding IsProgressIndeterminate, Mode=OneWay}" />
                 </StackPanel>
                 <Button Grid.Column="1"
-                        Margin="12,0,0,0"
+                        Margin="10,0,0,0"
                         Theme="{StaticResource TextLinkButton}"
-                        Content="CANCEL"
+                        Content="Cancel"
                         Command="{Binding CancelCommand}"
                         IsVisible="{Binding CanCancel}" />
             </Grid>
@@ -109,95 +138,84 @@
 
         <!-- ===== Grid view: one card per app ===== -->
         <DataTemplate x:Key="AppCardTemplate" x:DataType="vm:AppCardViewModel">
-            <!-- Negative margin lets neighbouring cards share one 1px border, like a table. -->
-            <Border Margin="0,0,-1,-1"
-                    MinHeight="300"
-                    Background="{StaticResource CardBackgroundBrush}"
-                    BorderBrush="{StaticResource CardBorderBrush}"
-                    BorderThickness="1">
-                <Grid RowDefinitions="Auto,*,Auto">
+            <!-- Right / bottom margins are the gaps between cards (cancelled by the panel's negative margin). -->
+            <Border Classes="card"
+                    Classes.selected="{Binding IsSelected}"
+                    Margin="0,0,14,16"
+                    MinHeight="226"
+                    Padding="15,16,15,16">
+                <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto">
 
-                    <!-- selection / version / GitHub -->
-                    <Border Grid.Row="0" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,0,0,1" Padding="20,10,12,10">
-                        <DockPanel LastChildFill="False">
-                            <CheckBox DockPanel.Dock="Left"
-                                      VerticalAlignment="Center"
-                                      IsChecked="{Binding IsSelected}"
-                                      ToolTip.Tip="Select for Install / Update / Remove selected"
-                                      AutomationProperties.Name="Select app" />
-                            <TextBlock DockPanel.Dock="Left"
-                                       VerticalAlignment="Center"
-                                       Theme="{StaticResource MonoLabel}"
-                                       Foreground="{Binding VersionBrush, TargetNullValue={StaticResource SecondaryForegroundBrush}}"
-                                       Text="{Binding VersionText}" />
-                            <Button DockPanel.Dock="Right"
-                                    Theme="{StaticResource ExternalLinkButton}"
-                                    Content="GITHUB"
-                                    ToolTip.Tip="{Binding App.RepositoryUrl}"
-                                    Command="{Binding OpenGitHubCommand}" />
-                        </DockPanel>
-                    </Border>
+                    <!-- icon, name, tagline, selection -->
+                    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto">
+                        <Image Grid.Column="0"
+                               Width="48"
+                               Height="48"
+                               Source="{Binding Icon}"
+                               Stretch="UniformToFill"
+                               RenderOptions.BitmapInterpolationMode="HighQuality" />
+                        <StackPanel Grid.Column="1" Margin="12,0,8,0" VerticalAlignment="Center">
+                            <TextBlock FontSize="18"
+                                       FontWeight="SemiBold"
+                                       Text="{Binding Name}"
+                                       TextTrimming="CharacterEllipsis" />
+                            <TextBlock Margin="0,1,0,0"
+                                       FontSize="11"
+                                       Foreground="{StaticResource TaglineForegroundBrush}"
+                                       Text="{Binding Tagline}"
+                                       TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <CheckBox Grid.Column="2"
+                                  VerticalAlignment="Top"
+                                  IsChecked="{Binding IsSelected}"
+                                  IsVisible="{Binding $parent[ItemsControl].((vm:MainViewModel)DataContext).IsManaging}"
+                                  ToolTip.Tip="Select for the batch actions"
+                                  AutomationProperties.Name="Select app" />
+                    </Grid>
 
-                    <!-- icon, name, description -->
-                    <StackPanel Grid.Row="1" Margin="20,18,20,12">
-                        <Grid ColumnDefinitions="Auto,*">
-                            <Image Grid.Column="0"
-                                   Width="56"
-                                   Height="56"
-                                   Source="{Binding Icon}"
-                                   Stretch="UniformToFill"
-                                   RenderOptions.BitmapInterpolationMode="HighQuality" />
-                            <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
-                                <WrapPanel>
-                                    <ContentControl Content="{Binding}"
-                                                    ContentTemplate="{StaticResource AppNameTemplate}"
-                                                    FontSize="22"
-                                                    VerticalAlignment="Center"
-                                                    Margin="0,0,8,0" />
-                                    <Border Theme="{StaticResource Chip}" VerticalAlignment="Center">
-                                        <TextBlock Theme="{StaticResource MonoLabel}" FontSize="10" Text="BY IGORBABAYAN"
-                                                   Foreground="{StaticResource ChipForegroundBrush}" />
-                                    </Border>
-                                </WrapPanel>
-                                <TextBlock Margin="0,2,0,0" FontSize="13" Text="{Binding Tagline}"
-                                           Foreground="{StaticResource SecondaryForegroundBrush}" TextTrimming="CharacterEllipsis" />
-                            </StackPanel>
-                        </Grid>
+                    <TextBlock Grid.Row="1"
+                               Margin="0,18,0,0"
+                               FontSize="12"
+                               Foreground="{StaticResource BodyForegroundBrush}"
+                               Text="{Binding Description}"
+                               TextWrapping="Wrap"
+                               MaxLines="2"
+                               TextTrimming="CharacterEllipsis" />
 
-                        <Border Margin="0,16,0,0"
-                                Theme="{StaticResource StatusChip}"
-                                Classes.update="{Binding IsUpdateAvailable}"
-                                IsVisible="{Binding HasStatus}">
-                            <TextBlock Theme="{StaticResource StatusChipText}"
-                                       Classes.update="{Binding IsUpdateAvailable}"
-                                       Text="{Binding StatusText}" />
-                        </Border>
+                    <TextBlock Grid.Row="2"
+                               Margin="0,10,0,0"
+                               FontSize="11"
+                               Foreground="{StaticResource MetaForegroundBrush}"
+                               Text="{Binding MetaText}" />
 
-                        <TextBlock Margin="0,16,0,0" FontSize="13" TextWrapping="Wrap" Text="{Binding Description}" />
-                        <TextBlock Margin="0,8,0,0" FontSize="12" Text="{Binding LastUpdatedText}"
-                                   Foreground="{StaticResource MutedForegroundBrush}" />
-                    </StackPanel>
+                    <TextBlock Grid.Row="3"
+                               Margin="0,12,0,0"
+                               Classes="status"
+                               Classes.ok="{Binding IsUpToDate}"
+                               Classes.update="{Binding IsUpdateAvailable}"
+                               Classes.available="{Binding IsAvailableToInstall}"
+                               Text="{Binding StatusText}"
+                               TextTrimming="CharacterEllipsis" />
 
-                    <!-- actions -->
-                    <Panel Grid.Row="2" Margin="20,0,20,20" MinHeight="34">
+                    <!-- actions / progress -->
+                    <Panel Grid.Row="5" Margin="0,18,0,0" MinHeight="34">
                         <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding !IsBusy}">
                             <Button Grid.Column="0"
                                     HorizontalAlignment="Stretch"
                                     Theme="{StaticResource AppPrimaryButton}"
-                                    Classes.update="{Binding IsUpdateAvailable}"
+                                    Classes.accent="{Binding IsPrimaryAccent}"
                                     Content="{Binding PrimaryText}"
                                     Command="{Binding PrimaryCommand}" />
                             <Button Grid.Column="1"
-                                    Margin="8,0,0,0"
+                                    Margin="10,0,0,0"
                                     Theme="{StaticResource IconButton}"
                                     ToolTip.Tip="More actions"
                                     AutomationProperties.Name="More actions"
                                     Classes="more">
-                                <PathIcon Width="13" Height="13" Data="{StaticResource Icon.More}" />
+                                <PathIcon Width="14" Height="14" Data="{StaticResource Icon.More}" />
                             </Button>
                         </Grid>
 
-                        <!-- Download / install / remove progress -->
                         <ContentControl Content="{Binding}"
                                         ContentTemplate="{StaticResource BusyTemplate}"
                                         VerticalAlignment="Center"
@@ -209,17 +227,18 @@
 
         <!-- ===== List view: one row per app ===== -->
         <DataTemplate x:Key="AppRowTemplate" x:DataType="vm:AppCardViewModel">
-            <Border Margin="0,0,0,-1"
-                    Padding="16,12"
-                    Background="{StaticResource CardBackgroundBrush}"
-                    BorderBrush="{StaticResource CardBorderBrush}"
-                    BorderThickness="1">
+            <Border Classes="card"
+                    Classes.selected="{Binding IsSelected}"
+                    Margin="0,0,0,8"
+                    Padding="14,10">
                 <!-- selection, icon, name, version, status / progress, actions -->
-                <Grid ColumnDefinitions="Auto,Auto,*,110,260,Auto">
+                <Grid ColumnDefinitions="Auto,Auto,*,170,230,Auto">
                     <CheckBox Grid.Column="0"
+                              Margin="0,0,12,0"
                               VerticalAlignment="Center"
                               IsChecked="{Binding IsSelected}"
-                              ToolTip.Tip="Select for Install / Update / Remove selected"
+                              IsVisible="{Binding $parent[ItemsControl].((vm:MainViewModel)DataContext).IsManaging}"
+                              ToolTip.Tip="Select for the batch actions"
                               AutomationProperties.Name="Select app" />
                     <Image Grid.Column="1"
                            Width="36"
@@ -228,27 +247,30 @@
                            Stretch="UniformToFill"
                            RenderOptions.BitmapInterpolationMode="HighQuality" />
 
-                    <StackPanel Grid.Column="2" Margin="14,0,12,0" VerticalAlignment="Center">
-                        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource AppNameTemplate}" FontSize="15" />
-                        <TextBlock FontSize="12" TextTrimming="CharacterEllipsis"
-                                   Foreground="{StaticResource SecondaryForegroundBrush}">
-                            <Run Text="{Binding Tagline, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding LastUpdatedText, Mode=OneWay}" />
-                        </TextBlock>
+                    <StackPanel Grid.Column="2" Margin="12,0,12,0" VerticalAlignment="Center">
+                        <TextBlock FontSize="15" FontWeight="SemiBold" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock FontSize="12"
+                                   Foreground="{StaticResource TaglineForegroundBrush}"
+                                   Text="{Binding Tagline}"
+                                   TextTrimming="CharacterEllipsis" />
                     </StackPanel>
 
                     <TextBlock Grid.Column="3"
-                               Theme="{StaticResource MonoLabel}"
-                               Foreground="{Binding VersionBrush, TargetNullValue={StaticResource SecondaryForegroundBrush}}"
-                               Text="{Binding VersionText}" />
+                               Margin="0,0,12,0"
+                               VerticalAlignment="Center"
+                               FontSize="12"
+                               Foreground="{StaticResource MetaForegroundBrush}"
+                               Text="{Binding MetaText}"
+                               TextTrimming="CharacterEllipsis" />
 
                     <Panel Grid.Column="4" Margin="0,0,12,0" VerticalAlignment="Center">
-                        <Border Theme="{StaticResource StatusChip}"
-                                Classes.update="{Binding IsUpdateAvailable}"
-                                IsVisible="{Binding HasStatus}">
-                            <TextBlock Theme="{StaticResource StatusChipText}"
-                                       Classes.update="{Binding IsUpdateAvailable}"
-                                       Text="{Binding StatusText}" />
-                        </Border>
+                        <TextBlock Classes="status"
+                                   Classes.ok="{Binding IsUpToDate}"
+                                   Classes.update="{Binding IsUpdateAvailable}"
+                                   Classes.available="{Binding IsAvailableToInstall}"
+                                   Text="{Binding StatusText}"
+                                   TextTrimming="CharacterEllipsis"
+                                   IsVisible="{Binding !IsBusy}" />
                         <ContentControl Content="{Binding}"
                                         ContentTemplate="{StaticResource BusyTemplate}"
                                         IsVisible="{Binding IsBusy}" />
@@ -256,31 +278,31 @@
 
                     <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center"
                                 IsVisible="{Binding !IsBusy}">
-                        <Button Width="110"
+                        <Button MinWidth="150"
                                 Theme="{StaticResource AppPrimaryButton}"
-                                Classes.update="{Binding IsUpdateAvailable}"
+                                Classes.accent="{Binding IsPrimaryAccent}"
                                 Content="{Binding PrimaryText}"
                                 Command="{Binding PrimaryCommand}" />
-                        <Button Margin="8,0,0,0"
+                        <Button Margin="10,0,0,0"
                                 Theme="{StaticResource IconButton}"
                                 ToolTip.Tip="More actions"
                                 AutomationProperties.Name="More actions"
                                 Classes="more">
-                            <PathIcon Width="13" Height="13" Data="{StaticResource Icon.More}" />
+                            <PathIcon Width="14" Height="14" Data="{StaticResource Icon.More}" />
                         </Button>
                     </StackPanel>
                 </Grid>
             </Border>
         </DataTemplate>
 
-        <!-- Both sections switch between cards and rows with the view toggle (Classes.list). -->
+        <!-- Both lists switch between cards and rows with the view toggle (Classes.list). -->
         <ControlTheme x:Key="AppsItemsControl" TargetType="ItemsControl">
             <Setter Property="Focusable" Value="False" />
             <Setter Property="ItemTemplate" Value="{StaticResource AppCardTemplate}" />
             <Setter Property="ItemsPanel">
                 <ItemsPanelTemplate>
-                    <!-- Columns follow the width of the scroll area: 1 to 3 cards per row. -->
-                    <UniformGrid Margin="0,0,1,1"
+                    <!-- Columns follow the width of the scroll area; the negative margin cancels the cards' gaps. -->
+                    <UniformGrid Margin="0,0,-14,-16"
                                  VerticalAlignment="Top"
                                  Columns="{Binding $parent[ScrollViewer].Bounds.Width, Converter={StaticResource WidthToColumnsConverter}}" />
                 </ItemsPanelTemplate>
@@ -295,7 +317,7 @@
                 <Setter Property="ItemTemplate" Value="{StaticResource AppRowTemplate}" />
                 <Setter Property="ItemsPanel">
                     <ItemsPanelTemplate>
-                        <StackPanel Margin="0,0,0,1" />
+                        <StackPanel Margin="0,0,0,-8" />
                     </ItemsPanelTemplate>
                 </Setter>
             </Style>
@@ -305,7 +327,7 @@
     <Border x:Name="RootBorder"
             BorderBrush="{StaticResource WindowBorderBrush}"
             BorderThickness="1">
-        <Grid RowDefinitions="48,Auto,*,32">
+        <Grid RowDefinitions="48,*,34">
 
             <!-- ===== Title bar ===== -->
             <Border x:Name="TitleBar"
@@ -313,40 +335,20 @@
                     Background="{StaticResource TitleBarBackgroundBrush}"
                     BorderBrush="{StaticResource WindowBorderBrush}"
                     BorderThickness="0,0,0,1">
-                <!-- logo, drag area, settings, min / max / close -->
-                <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                <!-- logo, drag area, min / max / close -->
+                <Grid ColumnDefinitions="Auto,*,Auto">
 
-                    <StackPanel x:Name="TitleContent" Grid.Column="0" Orientation="Horizontal" Margin="18,0,22,0" VerticalAlignment="Center">
-                        <Image Width="22" Height="22" Source="/Assets/logo.png"
+                    <StackPanel x:Name="TitleContent" Grid.Column="0" Orientation="Horizontal" Margin="20,0,22,0" VerticalAlignment="Center">
+                        <Image Width="18" Height="18" Source="/Assets/logo.png"
                                RenderOptions.BitmapInterpolationMode="HighQuality" />
                         <TextBlock Margin="10,0,0,0"
                                    VerticalAlignment="Center"
-                                   FontFamily="{StaticResource MonoFont}"
-                                   FontSize="18"
-                                   FontWeight="Bold"
-                                   Text="APP LAUNCHER" />
+                                   FontSize="15"
+                                   FontWeight="SemiBold"
+                                   Text="App Launcher" />
                     </StackPanel>
 
-                    <Border Grid.Column="2" BorderBrush="{StaticResource WindowBorderBrush}" BorderThickness="1,0,1,0">
-                        <Panel>
-                            <Button Width="48"
-                                    Height="47"
-                                    Theme="{StaticResource TitleBarToolButton}"
-                                    ToolTip.Tip="Settings"
-                                    AutomationProperties.Name="Settings"
-                                    Command="{Binding OpenSettingsCommand}">
-                                <PathIcon Width="16" Height="16" Data="{StaticResource Icon.Settings}" />
-                            </Button>
-                            <!-- Dot: a newer App Launcher is available. -->
-                            <Ellipse Width="7" Height="7" Margin="0,12,12,0"
-                                     HorizontalAlignment="Right" VerticalAlignment="Top"
-                                     IsHitTestVisible="False"
-                                     Fill="{StaticResource WarningForegroundBrush}"
-                                     IsVisible="{Binding HasLauncherUpdate}" />
-                        </Panel>
-                    </Border>
-
-                    <StackPanel x:Name="CaptionButtons" Grid.Column="3" Orientation="Horizontal">
+                    <StackPanel x:Name="CaptionButtons" Grid.Column="2" Orientation="Horizontal">
                         <Button Height="47"
                                 Theme="{StaticResource CaptionButton}"
                                 ToolTip.Tip="Minimize"
@@ -378,172 +380,328 @@
                 </Grid>
             </Border>
 
-            <!-- ===== Toolbar ===== -->
-            <Grid Grid.Row="1" Margin="20,18,20,0" ColumnDefinitions="*,Auto">
+            <Grid Grid.Row="1" ColumnDefinitions="220,*">
 
-                <!--
-                    Refresh and the batch buttons. Wraps on narrow windows instead of running under the sort / search
-                    controls (children keep a bottom margin, cancelled by the panel's negative one).
-                -->
-                <WrapPanel Grid.Column="0" Margin="0,0,12,-8" VerticalAlignment="Top">
-                    <Button Margin="0,0,10,8"
-                            Theme="{StaticResource IconButton}"
-                            ToolTip.Tip="Check for new releases (F5)"
-                            AutomationProperties.Name="Check for new releases"
-                            Command="{Binding RefreshCommand}">
-                        <PathIcon Width="13" Height="13" Data="{StaticResource Icon.Refresh}" />
-                    </Button>
-                    <Button Margin="0,0,10,8"
-                            Theme="{StaticResource OutlineButton}"
-                            ToolTip.Tip="Install every app that is not installed yet"
-                            Content="{Binding InstallAllText}"
-                            Command="{Binding InstallAllCommand}"
-                            IsVisible="{Binding HasInstallable}" />
-                    <Button Margin="0,0,10,8"
-                            Theme="{StaticResource PrimaryButton}"
-                            ToolTip.Tip="Update every app that has a newer release"
-                            Content="{Binding UpdateAllText}"
-                            Command="{Binding UpdateAllCommand}"
-                            IsVisible="{Binding HasUpdates}" />
-                    <Button Margin="0,0,10,8"
-                            Theme="{StaticResource OutlineButton}"
-                            ToolTip.Tip="Remove every installed app (asks first)"
-                            Content="{Binding RemoveAllText}"
-                            Command="{Binding RemoveAllCommand}"
-                            IsVisible="{Binding HasRemovable}" />
-                    <Button Margin="0,0,10,8"
-                            Theme="{StaticResource OutlineButton}"
-                            ToolTip.Tip="Install the checked apps that are not installed yet"
-                            Content="{Binding InstallSelectedText}"
-                            Command="{Binding InstallSelectedCommand}"
-                            IsVisible="{Binding HasInstallableSelection}" />
-                    <Button Margin="0,0,10,8"
-                            Theme="{StaticResource PrimaryButton}"
-                            ToolTip.Tip="Update the checked apps that have a newer release"
-                            Content="{Binding UpdateSelectedText}"
-                            Command="{Binding UpdateSelectedCommand}"
-                            IsVisible="{Binding HasUpdatableSelection}" />
-                    <Button Margin="0,0,10,8"
-                            Theme="{StaticResource OutlineButton}"
-                            ToolTip.Tip="Remove the checked apps that are installed (asks first)"
-                            Content="{Binding RemoveSelectedText}"
-                            Command="{Binding RemoveSelectedCommand}"
-                            IsVisible="{Binding HasRemovableSelection}" />
-                </WrapPanel>
-
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
-                    <TextBlock Margin="0,0,10,0" Theme="{StaticResource MonoLabel}" Text="SORT"
-                               Foreground="{StaticResource MutedForegroundBrush}" />
-                    <ComboBox Width="190"
-                              Theme="{StaticResource DarkComboBox}"
-                              ItemsSource="{Binding SortOptions}"
-                              SelectedItem="{Binding SelectedSort}"
-                              AutomationProperties.Name="Sort apps" />
-                    <Panel Margin="8,0,0,0" Width="200">
-                        <TextBox x:Name="SearchBox"
-                                 Classes="search"
-                                 Watermark="Search apps"
-                                 Padding="8,0,28,0"
-                                 AutomationProperties.Name="Search apps"
-                                 Text="{Binding SearchText}">
-                            <TextBox.KeyBindings>
-                                <KeyBinding Gesture="Escape" Command="{Binding ClearSearchCommand}" />
-                            </TextBox.KeyBindings>
-                        </TextBox>
-                        <PathIcon Width="12"
-                                  Height="12"
-                                  Margin="0,0,10,0"
-                                  HorizontalAlignment="Right"
-                                  VerticalAlignment="Center"
-                                  Data="{StaticResource Icon.Search}"
-                                  IsHitTestVisible="False"
-                                  Foreground="{StaticResource MutedForegroundBrush}" />
-                    </Panel>
-                    <Border Margin="12,0,0,0" BorderBrush="{StaticResource ControlBorderBrush}" BorderThickness="1">
-                        <StackPanel Orientation="Horizontal">
-                            <RadioButton GroupName="ViewMode"
-                                         Theme="{StaticResource SegmentRadioButton}"
-                                         ToolTip.Tip="Grid"
-                                         AutomationProperties.Name="Grid view"
-                                         IsChecked="{Binding IsGridView, Mode=OneWay}"
-                                         Command="{Binding ShowGridCommand}">
-                                <PathIcon Width="14" Height="14" Data="{StaticResource Icon.Grid}"
-                                          Foreground="{Binding $parent[RadioButton].Foreground}" />
-                            </RadioButton>
-                            <RadioButton GroupName="ViewMode"
-                                         Theme="{StaticResource SegmentRadioButton}"
-                                         ToolTip.Tip="List"
-                                         AutomationProperties.Name="List view"
-                                         IsChecked="{Binding IsListView, Mode=OneWay}"
-                                         Command="{Binding ShowListCommand}">
-                                <PathIcon Width="14" Height="14" Data="{StaticResource Icon.List}"
-                                          Foreground="{Binding $parent[RadioButton].Foreground}" />
-                            </RadioButton>
+                <!-- ===== Sidebar ===== -->
+                <Border Grid.Column="0"
+                        Background="{StaticResource SidebarBackgroundBrush}"
+                        BorderBrush="{StaticResource WindowBorderBrush}"
+                        BorderThickness="0,0,1,0">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Bottom" Margin="24,0,16,18">
+                            <Button HorizontalAlignment="Left"
+                                    Padding="4,2"
+                                    Margin="-4,0,0,0"
+                                    Theme="{StaticResource ExternalLinkButton}"
+                                    Content="GitHub releases"
+                                    ToolTip.Tip="{Binding ReleasesUrl}"
+                                    Command="{Binding OpenReleasesCommand}" />
+                            <TextBlock Margin="0,6,0,0"
+                                       FontSize="11"
+                                       Foreground="{StaticResource FaintForegroundBrush}"
+                                       Text="{Binding LauncherVersionText}" />
                         </StackPanel>
+
+                        <StackPanel Margin="12,30,12,0" Spacing="6">
+                            <TextBlock Margin="10,0,0,8" Theme="{StaticResource CapsLabel}" Text="WORKSPACE" />
+
+                            <RadioButton GroupName="LibrarySection"
+                                         Theme="{StaticResource NavButton}"
+                                         Content="All apps"
+                                         Tag="{Binding AllCount}"
+                                         IsChecked="{Binding IsAllSection, Mode=OneWay}"
+                                         Command="{Binding ShowAllAppsCommand}" />
+                            <RadioButton GroupName="LibrarySection"
+                                         Theme="{StaticResource NavButton}"
+                                         Content="Installed"
+                                         Tag="{Binding InstalledCount}"
+                                         IsChecked="{Binding IsInstalledSection, Mode=OneWay}"
+                                         Command="{Binding ShowInstalledAppsCommand}" />
+                            <RadioButton GroupName="LibrarySection"
+                                         Theme="{StaticResource NavButton}"
+                                         Content="Updates"
+                                         Tag="{Binding UpdatesCount}"
+                                         IsChecked="{Binding IsUpdatesSection, Mode=OneWay}"
+                                         Command="{Binding ShowUpdatesCommand}" />
+
+                            <TextBlock Margin="10,20,0,4" Theme="{StaticResource CapsLabel}" Text="PREFERENCES" />
+
+                            <Button Theme="{StaticResource NavActionButton}"
+                                    AutomationProperties.Name="Settings"
+                                    Command="{Binding OpenSettingsCommand}">
+                                <DockPanel>
+                                    <!-- Dot: a newer App Launcher is available. -->
+                                    <Ellipse DockPanel.Dock="Right"
+                                             Width="7"
+                                             Height="7"
+                                             VerticalAlignment="Center"
+                                             Fill="{StaticResource WarningForegroundBrush}"
+                                             ToolTip.Tip="A new version of App Launcher is available"
+                                             IsVisible="{Binding HasLauncherUpdate}" />
+                                    <TextBlock Text="Settings" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Button>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <!-- ===== Library ===== -->
+                <Grid Grid.Column="1" Margin="28,26,0,0" RowDefinitions="Auto,Auto,Auto,Auto,*">
+
+                    <!-- Header -->
+                    <Grid Grid.Row="0" Margin="0,0,30,0" ColumnDefinitions="*,Auto">
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Theme="{StaticResource PageTitle}" Text="Your library" />
+                            <TextBlock Margin="1,2,0,0"
+                                       FontSize="14"
+                                       Foreground="{StaticResource SecondaryForegroundBrush}"
+                                       Text="Manage and launch your applications in one place." />
+                        </StackPanel>
+                        <Button Grid.Column="1"
+                                Margin="0,7,0,0"
+                                VerticalAlignment="Top"
+                                Theme="{StaticResource SecondaryButton}"
+                                Content="Check for updates"
+                                ToolTip.Tip="Check GitHub for new releases (F5)"
+                                Command="{Binding RefreshCommand}" />
+                    </Grid>
+
+                    <!-- Update banner -->
+                    <Border Grid.Row="1"
+                            Margin="0,18,30,0"
+                            Height="80"
+                            Padding="22,0,20,0"
+                            CornerRadius="{StaticResource CardCornerRadius}"
+                            Background="{StaticResource BannerBackgroundBrush}"
+                            BorderBrush="{StaticResource BannerBorderBrush}"
+                            BorderThickness="1"
+                            IsVisible="{Binding HasUpdates}">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                <TextBlock FontSize="18"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource BannerTitleForegroundBrush}"
+                                           Text="{Binding UpdatesTitle}" />
+                                <TextBlock Margin="0,3,0,0"
+                                           FontSize="13"
+                                           Foreground="{StaticResource BannerDetailForegroundBrush}"
+                                           Text="{Binding UpdatesDetail}"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <Button Grid.Column="1"
+                                    MinWidth="116"
+                                    VerticalAlignment="Center"
+                                    Theme="{StaticResource PrimaryButton}"
+                                    Content="Update all"
+                                    ToolTip.Tip="Update every app that has a newer release"
+                                    Command="{Binding UpdateAllCommand}" />
+                        </Grid>
                     </Border>
-                </StackPanel>
+
+                    <!-- Search / sort / view -->
+                    <Grid Grid.Row="2" Margin="0,20,30,0" ColumnDefinitions="*,Auto,Auto">
+                        <Panel Grid.Column="0" Width="320" HorizontalAlignment="Left">
+                            <TextBox x:Name="SearchBox"
+                                     Classes="search"
+                                     Watermark="Search applications…"
+                                     Padding="15,0,34,0"
+                                     AutomationProperties.Name="Search applications"
+                                     Text="{Binding SearchText}">
+                                <TextBox.KeyBindings>
+                                    <KeyBinding Gesture="Escape" Command="{Binding ClearSearchCommand}" />
+                                </TextBox.KeyBindings>
+                            </TextBox>
+                            <PathIcon Width="13"
+                                      Height="13"
+                                      Margin="0,0,13,0"
+                                      HorizontalAlignment="Right"
+                                      VerticalAlignment="Center"
+                                      Data="{StaticResource Icon.Search}"
+                                      IsHitTestVisible="False"
+                                      Foreground="{StaticResource PlaceholderForegroundBrush}" />
+                        </Panel>
+
+                        <ComboBox Grid.Column="1"
+                                  Width="171"
+                                  Theme="{StaticResource DarkComboBox}"
+                                  ItemsSource="{Binding SortOptions}"
+                                  SelectedItem="{Binding SelectedSort}"
+                                  ToolTip.Tip="Sort"
+                                  AutomationProperties.Name="Sort applications" />
+
+                        <Border Grid.Column="2"
+                                Margin="12,0,0,0"
+                                Width="106"
+                                Height="38"
+                                CornerRadius="{StaticResource ControlCornerRadius}"
+                                Background="{StaticResource ControlBackgroundBrush}">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4">
+                                <RadioButton GroupName="ViewMode"
+                                             Theme="{StaticResource SegmentRadioButton}"
+                                             ToolTip.Tip="Grid"
+                                             AutomationProperties.Name="Grid view"
+                                             IsChecked="{Binding IsGridView, Mode=OneWay}"
+                                             Command="{Binding ShowGridCommand}">
+                                    <PathIcon Width="14" Height="14" Data="{StaticResource Icon.Grid}"
+                                              Foreground="{Binding $parent[RadioButton].Foreground}" />
+                                </RadioButton>
+                                <RadioButton GroupName="ViewMode"
+                                             Theme="{StaticResource SegmentRadioButton}"
+                                             ToolTip.Tip="List"
+                                             AutomationProperties.Name="List view"
+                                             IsChecked="{Binding IsListView, Mode=OneWay}"
+                                             Command="{Binding ShowListCommand}">
+                                    <PathIcon Width="14" Height="14" Data="{StaticResource Icon.List}"
+                                              Foreground="{Binding $parent[RadioButton].Foreground}" />
+                                </RadioButton>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- Manage: batch actions for the checked apps -->
+                    <Border Grid.Row="3"
+                            Margin="0,16,30,0"
+                            Padding="16,8,10,8"
+                            CornerRadius="10"
+                            Background="{StaticResource CardBackgroundBrush}"
+                            BorderBrush="{StaticResource CardBorderBrush}"
+                            BorderThickness="1"
+                            IsVisible="{Binding IsManaging}">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Grid.Column="0"
+                                       VerticalAlignment="Center"
+                                       FontSize="13"
+                                       Foreground="{StaticResource SecondaryForegroundBrush}"
+                                       Text="{Binding SelectionText}"
+                                       TextTrimming="CharacterEllipsis" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                <Button Theme="{StaticResource SecondaryButton}"
+                                        ToolTip.Tip="Install the checked apps that are not installed yet"
+                                        Content="{Binding InstallSelectedText}"
+                                        Command="{Binding InstallSelectedCommand}"
+                                        IsVisible="{Binding HasInstallableSelection}" />
+                                <Button Theme="{StaticResource PrimaryButton}"
+                                        ToolTip.Tip="Update the checked apps that have a newer release"
+                                        Content="{Binding UpdateSelectedText}"
+                                        Command="{Binding UpdateSelectedCommand}"
+                                        IsVisible="{Binding HasUpdatableSelection}" />
+                                <Button Theme="{StaticResource SecondaryButton}"
+                                        ToolTip.Tip="Remove the checked apps that are installed (asks first)"
+                                        Content="{Binding RemoveSelectedText}"
+                                        Command="{Binding RemoveSelectedCommand}"
+                                        IsVisible="{Binding HasRemovableSelection}" />
+                                <Button Theme="{StaticResource SecondaryButton}"
+                                        ToolTip.Tip="Remove every installed app (asks first)"
+                                        Content="{Binding RemoveAllText}"
+                                        Command="{Binding RemoveAllCommand}"
+                                        IsVisible="{Binding HasRemovable}" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Apps -->
+                    <ScrollViewer x:Name="AppsScroll"
+                                  Grid.Row="4"
+                                  Margin="0,22,0,0"
+                                  Padding="0,0,30,20"
+                                  VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled"
+                                  Focusable="False">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,10" ColumnDefinitions="*,Auto" IsVisible="{Binding HasInstalledApps}">
+                                <TextBlock Grid.Column="0" Theme="{StaticResource SectionTitle}" Text="{Binding InstalledHeader}" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Theme="{StaticResource TextLinkButton}"
+                                            Content="{Binding SelectAllText}"
+                                            Command="{Binding SelectAllCommand}" />
+                                    <TextBlock Margin="6,0" VerticalAlignment="Center" Text="·"
+                                               Foreground="{StaticResource MutedForegroundBrush}" />
+                                    <Button Theme="{StaticResource TextLinkButton}"
+                                            Content="{Binding ManageText}"
+                                            ToolTip.Tip="Select apps and install, update or remove them together"
+                                            Command="{Binding ToggleManageCommand}" />
+                                </StackPanel>
+                            </Grid>
+                            <ItemsControl Theme="{StaticResource AppsItemsControl}"
+                                          Classes.list="{Binding IsListView}"
+                                          ItemsSource="{Binding InstalledApps}"
+                                          IsVisible="{Binding HasInstalledApps}" />
+
+                            <!-- Space between the lists, only when both are shown. -->
+                            <Border Height="28" IsVisible="{Binding HasBothLists}" />
+                            <Grid Margin="0,0,0,10" ColumnDefinitions="*,Auto" IsVisible="{Binding HasAvailableApps}">
+                                <TextBlock Grid.Column="0"
+                                           Theme="{StaticResource SectionTitle}"
+                                           Text="Available to install" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Spacing="6">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" IsVisible="{Binding !HasInstalledApps}">
+                                        <Button Theme="{StaticResource TextLinkButton}"
+                                                Content="{Binding SelectAllText}"
+                                                Command="{Binding SelectAllCommand}" />
+                                        <TextBlock Margin="6,0" VerticalAlignment="Center" Text="·"
+                                                   Foreground="{StaticResource MutedForegroundBrush}" />
+                                        <Button Theme="{StaticResource TextLinkButton}"
+                                                Content="{Binding ManageText}"
+                                                Command="{Binding ToggleManageCommand}" />
+                                    </StackPanel>
+                                    <Button Theme="{StaticResource SecondaryButton}"
+                                            ToolTip.Tip="Install every app that is not installed yet"
+                                            Content="{Binding InstallAllText}"
+                                            Command="{Binding InstallAllCommand}"
+                                            IsVisible="{Binding HasInstallable}" />
+                                </StackPanel>
+                            </Grid>
+                            <ItemsControl Theme="{StaticResource AppsItemsControl}"
+                                          Classes.list="{Binding IsListView}"
+                                          ItemsSource="{Binding AvailableApps}"
+                                          IsVisible="{Binding HasAvailableApps}" />
+
+                            <TextBlock Margin="0,60,0,0"
+                                       HorizontalAlignment="Center"
+                                       FontSize="14"
+                                       Foreground="{StaticResource SecondaryForegroundBrush}"
+                                       Text="{Binding EmptyText}"
+                                       IsVisible="{Binding HasNoMatches}" />
+
+                            <TextBlock Margin="0,20,0,0"
+                                       FontSize="12"
+                                       Foreground="{StaticResource MetaForegroundBrush}"
+                                       Text="{Binding ShowingText}"
+                                       IsVisible="{Binding !HasNoMatches}" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
             </Grid>
 
-            <!-- ===== Apps ===== -->
-            <ScrollViewer x:Name="AppsScroll"
-                          Grid.Row="2"
-                          Margin="0,18,0,0"
-                          Padding="20,0,20,20"
-                          VerticalScrollBarVisibility="Auto"
-                          HorizontalScrollBarVisibility="Disabled"
-                          Focusable="False">
-                <StackPanel>
-                    <TextBlock Margin="0,0,0,10"
-                               Theme="{StaticResource SectionHeader}"
-                               Text="INSTALLED"
-                               IsVisible="{Binding HasInstalledApps}" />
-                    <ItemsControl Theme="{StaticResource AppsItemsControl}"
-                                  Classes.list="{Binding IsListView}"
-                                  ItemsSource="{Binding InstalledApps}"
-                                  IsVisible="{Binding HasInstalledApps}" />
-
-                    <TextBlock Theme="{StaticResource SectionHeader}"
-                               Text="NOT INSTALLED"
-                               IsVisible="{Binding HasAvailableApps}" />
-                    <ItemsControl Theme="{StaticResource AppsItemsControl}"
-                                  Classes.list="{Binding IsListView}"
-                                  ItemsSource="{Binding AvailableApps}"
-                                  IsVisible="{Binding HasAvailableApps}" />
-
-                    <TextBlock Margin="0,60,0,0"
-                               HorizontalAlignment="Center"
-                               Theme="{StaticResource SecondaryText}"
-                               FontSize="14"
-                               Text="No apps match your search."
-                               IsVisible="{Binding HasNoMatches}" />
-                </StackPanel>
-            </ScrollViewer>
-
             <!-- ===== Status bar ===== -->
-            <Border Grid.Row="3"
+            <Border Grid.Row="2"
                     Background="{StaticResource TitleBarBackgroundBrush}"
                     BorderBrush="{StaticResource WindowBorderBrush}"
                     BorderThickness="0,1,0,0"
-                    Padding="20,0,12,0">
+                    Padding="22,0,22,0">
                 <DockPanel>
-                    <Button DockPanel.Dock="Right"
-                            Theme="{StaticResource ExternalLinkButton}"
-                            Content="GITHUB"
-                            ToolTip.Tip="{Binding RepositoryUrl}"
-                            Command="{Binding OpenRepositoryCommand}" />
                     <TextBlock DockPanel.Dock="Right"
-                               Margin="0,0,8,0"
-                               Theme="{StaticResource MonoLabel}"
-                               Foreground="{StaticResource MutedForegroundBrush}"
-                               Text="{Binding LauncherVersionText}" />
-                    <TextBlock Theme="{StaticResource MonoLabel}"
-                               Foreground="{StaticResource MutedForegroundBrush}"
-                               Text="{Binding LastCheckedText}" />
+                               VerticalAlignment="Center"
+                               FontSize="12"
+                               Foreground="{StaticResource TaglineForegroundBrush}"
+                               Text="{Binding SummaryText}" />
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="8">
+                        <Ellipse Width="7"
+                                 Height="7"
+                                 VerticalAlignment="Center"
+                                 Classes="checked"
+                                 Classes.ok="{Binding IsCheckedOk}" />
+                        <TextBlock VerticalAlignment="Center"
+                                   FontSize="12"
+                                   Classes="checked"
+                                   Classes.ok="{Binding IsCheckedOk}"
+                                   Text="{Binding LastCheckedText}" />
+                    </StackPanel>
                 </DockPanel>
             </Border>
 
             <!-- Toasts float above everything, bottom-right. -->
-            <toastViews:ToastHost Grid.Row="0" Grid.RowSpan="4" Margin="16,16,16,44" />
+            <toastViews:ToastHost Grid.Row="0" Grid.RowSpan="3" Margin="16,16,16,50" />
         </Grid>
     </Border>
 </Window>

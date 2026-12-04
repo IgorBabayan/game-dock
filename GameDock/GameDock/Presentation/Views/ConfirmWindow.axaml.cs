@@ -17,9 +17,9 @@ public partial class ConfirmWindow : Window
         TitleText.Margin = TitleText.Margin + WindowChrome.TitleBarInset;
 
         Title = title;
-        TitleText.Text = title.ToUpperInvariant();
+        TitleText.Text = title;
         MessageText.Text = message;
-        ConfirmButton.Content = confirmText.ToUpperInvariant();
+        ConfirmButton.Content = confirmText;
 
         if (isDestructive && this.TryFindResource("DangerButton", out var theme) && theme is ControlTheme danger)
             ConfirmButton.Theme = danger;

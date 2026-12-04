@@ -19,7 +19,7 @@ public class PlatformInfoTests
         Assert.Equal(
             OperatingSystem.IsWindows() ? "Windows installer" : $"{PlatformInfo.OsName} build",
             PlatformInfo.InstallerKind);
-        Assert.Equal($"NO {PlatformInfo.InstallerKind.ToUpperInvariant()}", PlatformInfo.MissingInstallerStatus);
+        Assert.Equal($"No {PlatformInfo.InstallerKind}", PlatformInfo.MissingInstallerStatus);
     }
 
     [Fact]

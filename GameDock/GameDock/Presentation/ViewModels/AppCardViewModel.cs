@@ -2,8 +2,6 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
-using Avalonia.Media;
-using Avalonia.Media.Immutable;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using GameDock.Presentation.Services;
@@ -39,9 +37,6 @@ public sealed partial class AppCardViewModel : ObservableObject
         _toasts = toasts;
         _dialogs = dialogs;
 
-        // Immutable: shared by the name and version texts without change tracking.
-        AccentBrush = new ImmutableSolidColorBrush(Color.Parse(app.AccentColor));
-
         Icon = LoadIcon(app.IconUri);
     }
 
@@ -51,32 +46,31 @@ public sealed partial class AppCardViewModel : ObservableObject
     public ManagedApp App { get; }
 
     public string Name => App.Name;
-    public string NameAccent => App.NameAccent;
-    public string NameRest => App.NameRest;
     public string Tagline => App.Tagline;
     public string Description => App.Description;
-    public IBrush AccentBrush { get; }
     public Bitmap? Icon { get; }
 
     // ===== State =====
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsInstalled), nameof(IsUpdateAvailable), nameof(VersionText), nameof(StatusText),
-        nameof(HasStatus), nameof(PrimaryText), nameof(InstalledVersionText), nameof(UpdateText), nameof(VersionBrush))]
+    [NotifyPropertyChangedFor(nameof(IsInstalled), nameof(IsUpdateAvailable), nameof(MetaText), nameof(Status),
+        nameof(StatusText), nameof(IsUpToDate), nameof(IsAvailableToInstall), nameof(PrimaryText),
+        nameof(IsPrimaryAccent))]
     private InstalledApp? _installed;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsUpdateAvailable), nameof(VersionText), nameof(StatusText), nameof(HasStatus),
-        nameof(PrimaryText), nameof(LastUpdatedText), nameof(UpdatedAt), nameof(CanInstall), nameof(UpdateText))]
+    [NotifyPropertyChangedFor(nameof(IsUpdateAvailable), nameof(MetaText), nameof(Status), nameof(StatusText),
+        nameof(IsUpToDate), nameof(IsAvailableToInstall), nameof(PrimaryText), nameof(IsPrimaryAccent),
+        nameof(UpdatedAt), nameof(CanInstall), nameof(LatestVersionText))]
     private ReleaseInfo? _latest;
 
     /// <summary>Why the latest release could not be read (offline, rate limit...), or <c>null</c>.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StatusText), nameof(HasStatus), nameof(LastUpdatedText))]
+    [NotifyPropertyChangedFor(nameof(StatusText))]
     private string? _releaseError;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PrimaryText), nameof(HasStatus), nameof(IsProgressIndeterminate))]
+    [NotifyPropertyChangedFor(nameof(PrimaryText), nameof(IsProgressIndeterminate))]
     private bool _isBusy;
 
     [ObservableProperty]
@@ -107,49 +101,36 @@ public sealed partial class AppCardViewModel : ObservableObject
     /// </summary>
     public bool IsProgressIndeterminate => IsBusy && Progress is null;
 
-    /// <summary>Version shown in the card header: the installed one, or the latest release when not installed.</summary>
-    public string VersionText =>
+    /// <summary>Installed version, or the latest release when not installed ("1.0.47"), or <c>null</c>.</summary>
+    private string? DisplayVersion =>
         Installed is { } installed
-            ? installed.Version is { } v ? $"V{VersionHelper.Format(v)}" : "INSTALLED"
-            : Latest is { } latest ? $"V{VersionHelper.Format(latest.Version)}" : "—";
+            ? installed.Version is { } v ? VersionHelper.Format(v) : null
+            : Latest is { } latest ? VersionHelper.Format(latest.Version) : null;
 
-    /// <summary>Color of <see cref="VersionText"/>: the app color when installed, <c>null</c> (theme grey) otherwise.</summary>
-    public IBrush? VersionBrush => IsInstalled ? AccentBrush : null;
+    /// <summary>Card line under the description: "v1.0.47  ·  Dec 4, 2026".</summary>
+    public string MetaText => LibraryView.MetaText(DisplayVersion, Latest?.PublishedAt?.ToLocalTime());
 
-    public string? InstalledVersionText =>
-        Installed?.Version is { } v ? VersionHelper.Format(v) : null;
+    public AppStatus Status => LibraryView.ResolveStatus(IsInstalled, IsUpdateAvailable, CanInstall, Latest is not null);
 
-    public string? UpdateText =>
-        IsUpdateAvailable ? $"UPDATE TO V{VersionHelper.Format(Latest!.Version)}" : null;
+    /// <summary>State line of the card ("Up to date", "Update available", ...).</summary>
+    public string StatusText =>
+        LibraryView.StatusText(Status, ReleaseError is not null, Latest is not null, PlatformInfo.MissingInstallerStatus);
 
-    /// <summary>Status chip under the description.</summary>
-    public string? StatusText
-    {
-        get
-        {
-            if (IsUpdateAvailable)
-                return $"UPDATE AVAILABLE · V{VersionHelper.Format(Latest!.Version)}";
-            if (IsInstalled)
-                return null;
-            if (CanInstall)
-                return "AVAILABLE TO INSTALL";
-            if (ReleaseError is not null)
-                return "RELEASE INFO UNAVAILABLE";
-            return Latest is null ? "NO RELEASE YET" : PlatformInfo.MissingInstallerStatus;
-        }
-    }
+    // Colors of the state line (Classes.ok / .update / .available in the card templates).
+    public bool IsUpToDate => Status == AppStatus.UpToDate;
 
-    public bool HasStatus => !IsBusy && StatusText is not null;
+    public bool IsAvailableToInstall => Status == AppStatus.AvailableToInstall;
 
     public DateTimeOffset? UpdatedAt => Latest?.PublishedAt;
 
-    public string LastUpdatedText =>
-        Latest?.PublishedAt is { } published
-            ? $"Last updated: {published.ToLocalTime():MMM d, yyyy}"
-            : ReleaseError is not null ? "Last updated: unknown" : "Last updated: —";
+    /// <summary>Latest release version for the update banner ("1.0.48"), or <c>null</c>.</summary>
+    public string? LatestVersionText => Latest is { } latest ? VersionHelper.Format(latest.Version) : null;
 
-    /// <summary>Text of the main button.</summary>
-    public string PrimaryText => IsUpdateAvailable ? "UPDATE" : IsInstalled ? "OPEN" : "INSTALL";
+    /// <summary>Text of the main button: "Update to v1.0.48", "Open application" or "Install".</summary>
+    public string PrimaryText => LibraryView.PrimaryText(IsUpdateAvailable, IsInstalled, LatestVersionText);
+
+    /// <summary>The main button is the accented one: Update or Install.</summary>
+    public bool IsPrimaryAccent => !IsInstalled || IsUpdateAvailable;
 
     // ===== Refresh =====
 
@@ -414,7 +395,6 @@ public sealed partial class AppCardViewModel : ObservableObject
         RefreshCommands();
         // Installed may not have changed (failed update), but the version may have.
         OnPropertyChanged(nameof(StatusText));
-        OnPropertyChanged(nameof(HasStatus));
         InstalledStateChanged?.Invoke(this, EventArgs.Empty);
     }
 

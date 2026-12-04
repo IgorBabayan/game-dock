@@ -61,8 +61,9 @@
 
                     <!-- BoxShadow is drawn by the border itself: no off-screen effect pass, text stays crisp. -->
                     <Border BorderThickness="1"
+                            CornerRadius="10"
                             BorderBrush="{StaticResource ControlBorderBrush}"
-                            Background="{StaticResource CardBackgroundBrush}"
+                            Background="{StaticResource PopupBackgroundBrush}"
                             BoxShadow="0 2 16 0 #73000000"
                             Padding="14,12,8,12">
                         <Grid ColumnDefinitions="Auto,*,Auto">
@@ -91,7 +92,7 @@
                                              Maximum="100"
                                              Value="{Binding ProgressPercent, Mode=OneWay}"
                                              IsVisible="{Binding HasProgress}" />
-                                <Button Margin="-8,6,0,0"
+                                <Button Margin="-4,6,0,0"
                                         HorizontalAlignment="Left"
                                         Theme="{StaticResource TextLinkButton}"
                                         Content="{Binding ActionText}"

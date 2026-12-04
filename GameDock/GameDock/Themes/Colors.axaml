@@ -1,36 +1,67 @@
-<!-- App Launcher color palette (dark). Keys follow the other apps (GD / LE Save Editor) where they overlap. -->
+<!-- App Launcher color palette (dark, violet accent). Values follow the "App Launcher — Library" design. -->
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!-- Referenced with StaticResource: the palette is fixed, so no DynamicResource subscriptions are needed. -->
-    <SolidColorBrush x:Key="TitleBarBackgroundBrush"         Color="#0E0F11" />
-    <SolidColorBrush x:Key="TitleBarInactiveForegroundBrush" Color="#6B6E76" />
-    <SolidColorBrush x:Key="WindowBackgroundBrush"           Color="#121316" />
-    <SolidColorBrush x:Key="WindowBorderBrush"               Color="#2A2C31" />
-    <SolidColorBrush x:Key="WindowForegroundBrush"           Color="#E8E9EC" />
-    <SolidColorBrush x:Key="SecondaryForegroundBrush"        Color="#9A9DA5" />
-    <SolidColorBrush x:Key="MutedForegroundBrush"            Color="#6B6E76" />
-    <SolidColorBrush x:Key="CaptionButtonHoverBrush"         Color="#22FFFFFF" />
-    <SolidColorBrush x:Key="CaptionButtonPressedBrush"       Color="#16FFFFFF" />
+
+    <!-- ===== Surfaces ===== -->
+    <SolidColorBrush x:Key="WindowBackgroundBrush"           Color="#11131A" />
+    <SolidColorBrush x:Key="TitleBarBackgroundBrush"         Color="#171A23" />
+    <SolidColorBrush x:Key="SidebarBackgroundBrush"          Color="#171A23" />
+    <SolidColorBrush x:Key="WindowBorderBrush"               Color="#242836" />
+    <SolidColorBrush x:Key="CardBackgroundBrush"             Color="#1B1F29" />
+    <SolidColorBrush x:Key="CardHoverBackgroundBrush"        Color="#1F2330" />
+    <SolidColorBrush x:Key="CardBorderBrush"                 Color="#303543" />
+    <SolidColorBrush x:Key="CardHoverBorderBrush"            Color="#41475A" />
+    <SolidColorBrush x:Key="PopupBackgroundBrush"            Color="#1E222D" />
+    <SolidColorBrush x:Key="BannerBackgroundBrush"           Color="#24243A" />
+    <SolidColorBrush x:Key="BannerBorderBrush"               Color="#34335A" />
+
+    <!-- ===== Text ===== -->
+    <SolidColorBrush x:Key="WindowForegroundBrush"           Color="#E8EBF2" />
+    <SolidColorBrush x:Key="BodyForegroundBrush"             Color="#C4CAD7" />
+    <SolidColorBrush x:Key="SecondaryForegroundBrush"        Color="#9CA5B8" />
+    <SolidColorBrush x:Key="TaglineForegroundBrush"          Color="#A0A9BC" />
+    <SolidColorBrush x:Key="MetaForegroundBrush"             Color="#929CB0" />
+    <SolidColorBrush x:Key="MutedForegroundBrush"            Color="#858DA2" />
+    <SolidColorBrush x:Key="FaintForegroundBrush"            Color="#777F92" />
+    <SolidColorBrush x:Key="NavForegroundBrush"              Color="#B0B7C9" />
+    <SolidColorBrush x:Key="TitleBarInactiveForegroundBrush" Color="#777F92" />
+    <SolidColorBrush x:Key="CaptionForegroundBrush"          Color="#A7ADBC" />
+
+    <!-- ===== Controls ===== -->
+    <SolidColorBrush x:Key="ControlBackgroundBrush"          Color="#1E222D" />
+    <SolidColorBrush x:Key="ControlBorderBrush"              Color="#303543" />
+    <SolidColorBrush x:Key="ControlHoverBorderBrush"         Color="#4A5164" />
+    <SolidColorBrush x:Key="PlaceholderForegroundBrush"      Color="#8791A7" />
+    <SolidColorBrush x:Key="ButtonBackgroundBrush"           Color="#292D39" />
+    <SolidColorBrush x:Key="ButtonForegroundBrush"           Color="#DDE1EA" />
+    <SolidColorBrush x:Key="ButtonHoverBackgroundBrush"      Color="#323746" />
+    <SolidColorBrush x:Key="ButtonPressedBackgroundBrush"    Color="#262A35" />
+    <SolidColorBrush x:Key="CaptionButtonHoverBrush"         Color="#1FFFFFFF" />
+    <SolidColorBrush x:Key="CaptionButtonPressedBrush"       Color="#14FFFFFF" />
     <SolidColorBrush x:Key="CloseButtonHoverBrush"           Color="#C42B1C" />
     <SolidColorBrush x:Key="CloseButtonPressedBrush"         Color="#A32317" />
-    <SolidColorBrush x:Key="CardBackgroundBrush"             Color="#15161A" />
-    <SolidColorBrush x:Key="CardHoverBackgroundBrush"        Color="#1A1B20" />
-    <SolidColorBrush x:Key="CardBorderBrush"                 Color="#2A2C31" />
-    <SolidColorBrush x:Key="ControlBackgroundBrush"          Color="#0F1013" />
-    <SolidColorBrush x:Key="ControlBorderBrush"              Color="#34363C" />
-    <SolidColorBrush x:Key="ControlHoverBorderBrush"         Color="#5A5D66" />
-    <SolidColorBrush x:Key="ButtonHoverBackgroundBrush"      Color="#1F2026" />
-    <SolidColorBrush x:Key="ButtonPressedBackgroundBrush"    Color="#26282E" />
-    <SolidColorBrush x:Key="PrimaryButtonBackgroundBrush"    Color="#E8E9EC" />
-    <SolidColorBrush x:Key="PrimaryButtonHoverBrush"         Color="#FFFFFF" />
-    <SolidColorBrush x:Key="PrimaryButtonForegroundBrush"    Color="#0E0F11" />
-    <SolidColorBrush x:Key="AccentBrush"                     Color="#7AA7FF" />
-    <SolidColorBrush x:Key="SelectionBackgroundBrush"        Color="#26324A" />
-    <SolidColorBrush x:Key="ListItemHoverBackgroundBrush"    Color="#1F2026" />
-    <SolidColorBrush x:Key="ChipForegroundBrush"             Color="#8FB3FF" />
-    <SolidColorBrush x:Key="WarningForegroundBrush"          Color="#E5B95C" />
+    <SolidColorBrush x:Key="ListItemHoverBackgroundBrush"    Color="#262A36" />
+
+    <!-- ===== Accent (violet) ===== -->
+    <SolidColorBrush x:Key="AccentBrush"                     Color="#8175F5" />
+    <SolidColorBrush x:Key="AccentHoverBrush"                Color="#8E83F7" />
+    <SolidColorBrush x:Key="AccentPressedBrush"              Color="#7266E8" />
+    <SolidColorBrush x:Key="AccentForegroundBrush"           Color="#FFFFFF" />
+    <SolidColorBrush x:Key="PrimaryButtonBackgroundBrush"    Color="#8175F5" />
+    <SolidColorBrush x:Key="PrimaryButtonHoverBrush"         Color="#8E83F7" />
+    <SolidColorBrush x:Key="PrimaryButtonForegroundBrush"    Color="#FFFFFF" />
+    <SolidColorBrush x:Key="SelectionBackgroundBrush"        Color="#302C50" />
+    <SolidColorBrush x:Key="NavSelectedForegroundBrush"      Color="#C5BDFF" />
+    <SolidColorBrush x:Key="NavCountForegroundBrush"         Color="#A9A2F8" />
+    <SolidColorBrush x:Key="BannerTitleForegroundBrush"      Color="#E3DFFF" />
+    <SolidColorBrush x:Key="BannerDetailForegroundBrush"     Color="#AAA6C9" />
+    <SolidColorBrush x:Key="ChipForegroundBrush"             Color="#A9A2F8" />
+
+    <!-- ===== States ===== -->
+    <SolidColorBrush x:Key="WarningForegroundBrush"          Color="#F2C477" />
     <SolidColorBrush x:Key="ErrorForegroundBrush"            Color="#F1707B" />
-    <SolidColorBrush x:Key="SuccessForegroundBrush"          Color="#5FCB8A" />
+    <SolidColorBrush x:Key="SuccessForegroundBrush"          Color="#7FC9A8" />
 
 </ResourceDictionary>
