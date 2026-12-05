@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using GameDock.Services.GitHub;
@@ -195,6 +196,111 @@ public class GitHubReleaseClientTests : IDisposable
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern, cts.Token));
+    }
+
+    // ===== GetLatestReleaseAsync: conditional requests (ETag) =====
+
+    private static Func<HttpRequestMessage, HttpResponseMessage> WithETag(string etag, string body) => _ =>
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) };
+        response.Headers.ETag = new EntityTagHeaderValue(etag);
+        return response;
+    };
+
+    private static HttpResponseMessage NotModified(HttpRequestMessage _) => new(HttpStatusCode.NotModified);
+
+    [Fact]
+    public async Task GetLatestRelease_WithETag_RevalidatesAndReusesTheReleaseOn304()
+    {
+        _api.Enqueue(WithETag("\"v1\"", ReleaseJson()));
+        _api.Enqueue(NotModified);
+
+        var first = await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern);
+        var second = await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern);
+
+        Assert.NotNull(first);
+        Assert.Same(first, second);
+        Assert.Empty(_api.Requests[0].Headers.IfNoneMatch);
+        Assert.Equal("\"v1\"", Assert.Single(_api.Requests[1].Headers.IfNoneMatch).Tag);
+    }
+
+    [Fact]
+    public async Task GetLatestRelease_WithETag_ChangedReleaseReplacesTheCachedOne()
+    {
+        _api.Enqueue(WithETag("\"v1\"", ReleaseJson("v1.2.3")));
+        _api.Enqueue(WithETag("\"v2\"", ReleaseJson("v1.2.4")));
+        _api.Enqueue(NotModified);
+
+        await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern);
+        var changed = await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern);
+        var cached = await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern);
+
+        Assert.Equal(new Version(1, 2, 4), changed?.Version);
+        Assert.Same(changed, cached);
+        Assert.Equal("\"v2\"", Assert.Single(_api.Requests[2].Headers.IfNoneMatch).Tag);
+    }
+
+    [Fact]
+    public async Task GetLatestRelease_WithETag_IgnoredRelease_IsCachedToo()
+    {
+        _api.Enqueue(WithETag("\"draft\"", ReleaseJson(draft: true)));
+        _api.Enqueue(NotModified);
+
+        Assert.Null(await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern));
+        Assert.Null(await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern));
+        Assert.Single(_api.Requests[1].Headers.IfNoneMatch);
+    }
+
+    [Fact]
+    public async Task GetLatestRelease_WithoutETag_NeverSendsIfNoneMatch()
+    {
+        _api.Enqueue(HttpStatusCode.OK, ReleaseJson());
+        _api.Enqueue(HttpStatusCode.OK, ReleaseJson());
+
+        await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern);
+        await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern);
+
+        Assert.All(_api.Requests, r => Assert.Empty(r.Headers.IfNoneMatch));
+    }
+
+    [Fact]
+    public async Task GetLatestRelease_CacheIsPerRepositoryAndInstallerPattern()
+    {
+        _api.Enqueue(WithETag("\"v1\"", ReleaseJson()));
+        _api.Enqueue(HttpStatusCode.OK, ReleaseJson());
+        _api.Enqueue(HttpStatusCode.OK, ReleaseJson());
+
+        await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern);
+        await _client.GetLatestReleaseAsync("owner", "other-repo", InstallerPattern);
+        var otherPattern = await _client.GetLatestReleaseAsync("owner", "repo", new Regex(@"^Other-.*\.exe$"));
+
+        Assert.Empty(_api.Requests[1].Headers.IfNoneMatch);
+        Assert.Empty(_api.Requests[2].Headers.IfNoneMatch);
+        Assert.Null(otherPattern?.Installer);
+    }
+
+    [Fact]
+    public async Task GetLatestRelease_NotFound_ClearsTheCachedRelease()
+    {
+        _api.Enqueue(WithETag("\"v1\"", ReleaseJson()));
+        _api.Enqueue(HttpStatusCode.NotFound);
+        _api.Enqueue(HttpStatusCode.OK, ReleaseJson());
+
+        await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern);
+        Assert.Null(await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern));
+        await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern);
+
+        Assert.Single(_api.Requests[1].Headers.IfNoneMatch);
+        Assert.Empty(_api.Requests[2].Headers.IfNoneMatch);
+    }
+
+    [Fact]
+    public async Task GetLatestRelease_NotModifiedWithoutCachedRelease_Throws()
+    {
+        _api.Enqueue(NotModified);
+
+        await Assert.ThrowsAsync<HttpRequestException>(
+            () => _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern));
     }
 
     // ===== DownloadAsync =====

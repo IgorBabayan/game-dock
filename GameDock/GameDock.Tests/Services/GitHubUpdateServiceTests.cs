@@ -183,6 +183,39 @@ public class GitHubUpdateServiceTests
     }
 
     [Fact]
+    public async Task Dispose_ReleasesTheLoadedUpdateKey()
+    {
+        var verifier = new FakeVerifier();
+        var service = new GitHubUpdateService(_client, () => verifier);
+        await service.DownloadAsync(Release(new Version(9, 0, 0), Installer), null);
+
+        service.Dispose();
+
+        Assert.True(verifier.IsDisposed);
+    }
+
+    [Fact]
+    public void Dispose_KeyNeverLoaded_DoesNotLoadIt()
+    {
+        var calls = 0;
+        var service = new GitHubUpdateService(_client, () => { calls++; return new FakeVerifier(); });
+
+        service.Dispose();
+
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
+    public async Task Dispose_KeyFailedToLoad_DoesNotThrow()
+    {
+        var service = new GitHubUpdateService(_client, () => throw new InvalidDataException("bad key"));
+        await Assert.ThrowsAsync<InvalidDataException>(
+            () => service.DownloadAsync(Release(new Version(9, 0, 0), Installer), null));
+
+        service.Dispose();
+    }
+
+    [Fact]
     public void Constructor_ValidatesArguments()
     {
         Assert.Throws<ArgumentNullException>(() => new GitHubUpdateService(null!, () => null));
@@ -231,8 +264,12 @@ public class GitHubUpdateServiceTests
         }
     }
 
-    private sealed class FakeVerifier : ISignatureVerifier
+    private sealed class FakeVerifier : ISignatureVerifier, IDisposable
     {
+        public bool IsDisposed { get; private set; }
+
         public bool VerifySha256(ReadOnlySpan<byte> sha256, ReadOnlySpan<byte> signature) => true;
+
+        public void Dispose() => IsDisposed = true;
     }
 }

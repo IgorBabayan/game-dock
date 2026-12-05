@@ -10,19 +10,37 @@ namespace GameDock.Services.Installation;
 /// Drives the apps' Inno Setup installers and uninstallers in silent mode.
 /// Only one operation runs at a time; the others wait in line.
 /// </summary>
-public sealed class InnoSetupInstaller(
-    IGitHubReleaseClient releaseClient,
-    IInstalledAppRegistry registry) : IAppInstaller, IDisposable
+public sealed class InnoSetupInstaller : IAppInstaller, IDisposable
 {
     /// <summary>ERROR_CANCELLED: the user answered "No" to the UAC prompt.</summary>
     private const int ErrorCancelled = 1223;
 
     private static readonly TimeSpan UninstallTimeout = TimeSpan.FromMinutes(3);
 
-    private static readonly string DownloadRoot =
+    private static readonly string DefaultDownloadRoot =
         Path.Combine(Path.GetTempPath(), "GameDock", "Apps");
 
+    private readonly IGitHubReleaseClient _releaseClient;
+    private readonly IInstalledAppRegistry _registry;
+    private readonly string _downloadRoot;
     private readonly SemaphoreSlim _gate = new(1, 1);
+
+    public InnoSetupInstaller(IGitHubReleaseClient releaseClient, IInstalledAppRegistry registry)
+        : this(releaseClient, registry, DefaultDownloadRoot)
+    {
+    }
+
+    /// <summary>Tests: downloads go to <paramref name="downloadRoot"/> instead of the system temp folder.</summary>
+    internal InnoSetupInstaller(IGitHubReleaseClient releaseClient, IInstalledAppRegistry registry, string downloadRoot)
+    {
+        ArgumentNullException.ThrowIfNull(releaseClient);
+        ArgumentNullException.ThrowIfNull(registry);
+        ArgumentException.ThrowIfNullOrWhiteSpace(downloadRoot);
+
+        _releaseClient = releaseClient;
+        _registry = registry;
+        _downloadRoot = downloadRoot;
+    }
 
     public async Task InstallAsync(
         ManagedApp app,
@@ -43,8 +61,8 @@ public sealed class InnoSetupInstaller(
         try
         {
             onStage?.Invoke(InstallStage.Downloading);
-            var folder = Path.Combine(DownloadRoot, app.Id);
-            var installerPath = await releaseClient
+            var folder = Path.Combine(_downloadRoot, app.Id);
+            var installerPath = await _releaseClient
                 .DownloadAsync(installer, folder, progress, cancellationToken)
                 .ConfigureAwait(false);
 
@@ -62,12 +80,22 @@ public sealed class InnoSetupInstaller(
             var arguments =
                 $"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /CLOSEAPPLICATIONS /NORESTARTAPPLICATIONS{mode} /LOG=\"{logPath}\"";
 
-            var exitCode = await RunAsync(installerPath, arguments, folder).ConfigureAwait(false);
+            int exitCode;
+            try
+            {
+                exitCode = await RunAsync(installerPath, arguments, folder).ConfigureAwait(false);
+            }
+            finally
+            {
+                // The setup file (often tens of MB) is not needed once it ran; install.log stays for diagnostics.
+                TryDeleteFile(installerPath);
+            }
+
             if (exitCode != 0)
                 throw new InstallerFailedException(
                     $"The {app.Name} installer failed (exit code {exitCode}). See {logPath}.");
 
-            if (registry.Find(app) is null)
+            if (_registry.Find(app) is null)
                 throw new InstallerFailedException($"{app.Name} was not found after installation. See {logPath}.");
         }
         finally
@@ -100,7 +128,7 @@ public sealed class InnoSetupInstaller(
             // Inno Setup's uninstaller hands the work over to a copy of itself in %TEMP%, so the process we
             // started can exit before the files are gone. Wait until the app is unregistered.
             var deadline = DateTime.UtcNow + UninstallTimeout;
-            while (registry.Find(app) is not null)
+            while (_registry.Find(app) is not null)
             {
                 if (DateTime.UtcNow > deadline)
                     throw new InstallerFailedException($"Removing {app.Name} did not finish in time.");
@@ -160,19 +188,40 @@ public sealed class InnoSetupInstaller(
 
     public void CleanupDownloads()
     {
+        // An operation is downloading into or running from the folder right now: leave it, the next start cleans up.
+        if (!_gate.Wait(0))
+            return;
+
         try
         {
-            if (Directory.Exists(DownloadRoot))
-                Directory.Delete(DownloadRoot, recursive: true);
+            if (Directory.Exists(_downloadRoot))
+                Directory.Delete(_downloadRoot, recursive: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // A file may still be locked by a finishing installer; it will be removed next time.
             Debug.WriteLine($"Installer cleanup failed: {ex.Message}");
         }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     public void Dispose() => _gate.Dispose();
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Still locked (e.g. by an antivirus scan): CleanupDownloads removes it on a later start.
+            Debug.WriteLine($"Could not delete {path}: {ex.Message}");
+        }
+    }
 
     private async Task EnterAsync(Action<InstallStage>? onStage, CancellationToken cancellationToken)
     {

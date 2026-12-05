@@ -26,6 +26,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly IDialogService _dialogs;
     private readonly IToastService _toasts;
     private readonly IAutoUpdater _autoUpdater;
+    private readonly IAppInstaller _installer;
     private readonly IReadOnlyList<AppCardViewModel> _apps;
     private readonly DispatcherTimer _clock;
 
@@ -67,6 +68,7 @@ public sealed partial class MainViewModel : ObservableObject
         _dialogs = dialogs;
         _toasts = toasts;
         _autoUpdater = autoUpdater;
+        _installer = installer;
 
         _apps = AppCatalog.All
             .Select(app => new AppCardViewModel(app, installer, registry, toasts, dialogs))
@@ -269,8 +271,15 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Status bar: "7 installed  ·  1 update available".</summary>
     public string SummaryText => LibraryView.Summary(_counts.Installed, _counts.Updates);
 
-    /// <summary>Called once the window is shown: checks GitHub for the latest releases.</summary>
-    public Task InitializeAsync() => RefreshAsync();
+    /// <summary>
+    /// Called once the window is shown: checks GitHub for the latest releases and, off the UI thread, removes
+    /// installers / archives left in the temp folder by earlier runs (skipped if an operation already started).
+    /// </summary>
+    public Task InitializeAsync()
+    {
+        _ = Task.Run(_installer.CleanupDownloads);
+        return RefreshAsync();
+    }
 
     /// <summary>Re-reads the registry (e.g. an app was installed or removed outside of App Launcher).</summary>
     public void RefreshInstalledState()

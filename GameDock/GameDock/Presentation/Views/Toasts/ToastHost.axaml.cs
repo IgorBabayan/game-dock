@@ -16,17 +16,16 @@ public partial class ToastHost : UserControl
     public ToastHost()
     {
         InitializeComponent();
-
-        if (Design.IsDesignMode)
-            return;
-
-        // Created by XAML, so constructor injection is not available here.
-        DataContext = App.Services.GetRequiredService<IToastService>();
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+
+        // Bound to the shared toast list only while on screen (created by XAML, so no constructor injection):
+        // a closed dialog's host would otherwise keep reacting to every toast until it is garbage collected.
+        if (!Design.IsDesignMode)
+            DataContext = App.Services.GetRequiredService<IToastService>();
 
         _window = TopLevel.GetTopLevel(this) as Window;
         if (_window is null)
@@ -39,6 +38,9 @@ public partial class ToastHost : UserControl
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
+        // Drops the item containers and the subscription to the singleton's collection.
+        DataContext = null;
+
         if (_window is not null)
         {
             _window.Activated -= OnWindowActivationChanged;
