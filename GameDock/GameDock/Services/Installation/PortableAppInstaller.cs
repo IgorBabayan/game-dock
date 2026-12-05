@@ -15,14 +15,32 @@ namespace GameDock.Services.Installation;
 /// Updates unpack next to the current version and swap folders, so a failed update keeps the old version.
 /// Only one operation runs at a time; the others wait in line.
 /// </summary>
-public sealed class PortableAppInstaller(
-    IGitHubReleaseClient releaseClient,
-    IInstalledAppRegistry registry) : IAppInstaller, IDisposable
+public sealed class PortableAppInstaller : IAppInstaller, IDisposable
 {
-    private static readonly string DownloadRoot =
+    private static readonly string DefaultDownloadRoot =
         Path.Combine(Path.GetTempPath(), "GameDock", "Apps");
 
+    private readonly IGitHubReleaseClient _releaseClient;
+    private readonly IInstalledAppRegistry _registry;
+    private readonly string _downloadRoot;
     private readonly SemaphoreSlim _gate = new(1, 1);
+
+    public PortableAppInstaller(IGitHubReleaseClient releaseClient, IInstalledAppRegistry registry)
+        : this(releaseClient, registry, DefaultDownloadRoot)
+    {
+    }
+
+    /// <summary>Tests: downloads go to <paramref name="downloadRoot"/> instead of the system temp folder.</summary>
+    internal PortableAppInstaller(IGitHubReleaseClient releaseClient, IInstalledAppRegistry registry, string downloadRoot)
+    {
+        ArgumentNullException.ThrowIfNull(releaseClient);
+        ArgumentNullException.ThrowIfNull(registry);
+        ArgumentException.ThrowIfNullOrWhiteSpace(downloadRoot);
+
+        _releaseClient = releaseClient;
+        _registry = registry;
+        _downloadRoot = downloadRoot;
+    }
 
     public async Task InstallAsync(
         ManagedApp app,
@@ -43,18 +61,25 @@ public sealed class PortableAppInstaller(
         try
         {
             onStage?.Invoke(InstallStage.Downloading);
-            var archive = await releaseClient
-                .DownloadAsync(archiveAsset, Path.Combine(DownloadRoot, app.Id), progress, cancellationToken)
+            var archive = await _releaseClient
+                .DownloadAsync(archiveAsset, Path.Combine(_downloadRoot, app.Id), progress, cancellationToken)
                 .ConfigureAwait(false);
 
             // Past this point the installation runs to completion: cancelling halfway would leave a broken install.
             onStage?.Invoke(InstallStage.Installing);
 
-            // Unpacking is disk-bound: keep it off the UI thread.
-            await Task.Run(() => Unpack(app, release, archive), CancellationToken.None).ConfigureAwait(false);
-            TryDeleteFile(archive);
+            try
+            {
+                // Unpacking is disk-bound: keep it off the UI thread.
+                await Task.Run(() => Unpack(app, release, archive), CancellationToken.None).ConfigureAwait(false);
+            }
+            finally
+            {
+                // Also after a failed unpack: a retry downloads the archive again anyway.
+                TryDeleteFile(archive);
+            }
 
-            if (registry.Find(app) is null)
+            if (_registry.Find(app) is null)
                 throw new InstallerFailedException($"{app.Name} was not found after installation.");
         }
         finally
@@ -79,7 +104,7 @@ public sealed class PortableAppInstaller(
         {
             await Task.Run(() => Directory.Delete(folder, recursive: true), CancellationToken.None).ConfigureAwait(false);
 
-            if (registry.Find(app) is not null)
+            if (_registry.Find(app) is not null)
                 throw new InstallerFailedException($"{app.Name} could not be removed completely.");
         }
         finally
@@ -144,14 +169,22 @@ public sealed class PortableAppInstaller(
 
     public void CleanupDownloads()
     {
+        // An operation is downloading into the folder right now: leave it, the next start cleans up.
+        if (!_gate.Wait(0))
+            return;
+
         try
         {
-            if (Directory.Exists(DownloadRoot))
-                Directory.Delete(DownloadRoot, recursive: true);
+            if (Directory.Exists(_downloadRoot))
+                Directory.Delete(_downloadRoot, recursive: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Debug.WriteLine($"Download cleanup failed: {ex.Message}");
+        }
+        finally
+        {
+            _gate.Release();
         }
     }
 

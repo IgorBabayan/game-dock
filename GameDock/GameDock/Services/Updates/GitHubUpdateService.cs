@@ -15,7 +15,7 @@ namespace GameDock.Services.Updates;
 /// Builds that carry the update public key (all CI builds) only accept installers with a valid
 /// <c>&lt;installer&gt;.sig</c> made with the matching private key (<c>UPDATE_SIGNING_KEY</c>).
 /// </summary>
-public sealed partial class GitHubUpdateService : IUpdateService
+public sealed partial class GitHubUpdateService : IUpdateService, IDisposable
 {
     public const string Owner = "IgorBabayan";
     public const string Repository = "game-dock";
@@ -102,6 +102,7 @@ public sealed partial class GitHubUpdateService : IUpdateService
         // /CLOSEAPPLICATIONS       close this app if it is still running when files are replaced
         // /NORESTARTAPPLICATIONS   do not let Restart Manager start it again...
         // /RELAUNCH=1              ...because the installer script starts it itself after installation
+        // Only the start matters (the app exits right after): release the process handle immediately.
         Process.Start(new ProcessStartInfo
         {
             FileName = installerPath,
@@ -109,7 +110,7 @@ public sealed partial class GitHubUpdateService : IUpdateService
             // Shell execute lets Windows show the UAC prompt if the app was installed for all users.
             UseShellExecute = true,
             WorkingDirectory = DownloadFolder
-        });
+        })?.Dispose();
     }
 
     public void OpenReleasePage(ReleaseInfo update)
@@ -139,6 +140,14 @@ public sealed partial class GitHubUpdateService : IUpdateService
             // A file may still be locked by a finishing installer; it will be removed next time.
             Debug.WriteLine($"Update cleanup failed: {ex.Message}");
         }
+    }
+
+    /// <summary>Releases the update public key (a native crypto handle), if it was ever loaded.</summary>
+    public void Dispose()
+    {
+        // IsValueCreated is false when the key was never needed or failed to load: nothing to release then.
+        if (_signatureVerifier.IsValueCreated && _signatureVerifier.Value is IDisposable verifier)
+            verifier.Dispose();
     }
 
     [GeneratedRegex(@"^GameDock-Setup.*\.exe$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

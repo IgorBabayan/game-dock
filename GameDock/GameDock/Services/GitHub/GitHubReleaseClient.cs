@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
@@ -42,6 +43,13 @@ public sealed class GitHubReleaseClient : IGitHubReleaseClient, IDisposable
     private readonly HttpClient _downloads;
 
     private readonly TimeSpan[] _downloadRetryDelays;
+
+    /// <summary>
+    /// Last answer per release URL with its <c>ETag</c>. Repeated checks send <c>If-None-Match</c>: GitHub then answers
+    /// <c>304 Not Modified</c> without a body, which is not counted against the anonymous rate limit (60 requests an
+    /// hour) and skips downloading and parsing the release JSON.
+    /// </summary>
+    private readonly ConcurrentDictionary<string, CachedRelease> _releaseCache = new(StringComparer.Ordinal);
 
     public GitHubReleaseClient()
         : this(CreateHandler(DecompressionMethods.All), CreateHandler(DecompressionMethods.None), DefaultDownloadRetryDelays)
@@ -88,18 +96,35 @@ public sealed class GitHubReleaseClient : IGitHubReleaseClient, IDisposable
         ArgumentNullException.ThrowIfNull(installerPattern);
 
         var uri = new Uri($"https://api.github.com/repos/{owner}/{repository}/releases/latest");
+        var cacheKey = uri.AbsoluteUri;
+        var patternKey = PatternKey(installerPattern);
+
+        // The cached answer is only valid for the same installer pattern.
+        _releaseCache.TryGetValue(cacheKey, out var cached);
+        if (cached is not null && cached.PatternKey != patternKey)
+            cached = null;
+
         using var request = new HttpRequestMessage(HttpMethod.Get, uri);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
+        if (cached is not null)
+            request.Headers.IfNoneMatch.Add(cached.ETag);
 
         // Stream the body straight into the deserializer instead of buffering it first.
         using var response = await _api
             .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
             .ConfigureAwait(false);
 
+        // Unchanged since the last check: no body, no parsing, no rate limit used.
+        if (response.StatusCode == HttpStatusCode.NotModified && cached is not null)
+            return cached.Release;
+
         // No published release yet.
         if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            _releaseCache.TryRemove(cacheKey, out _);
             return null;
+        }
 
         if (IsRateLimited(response, out var resetsAt))
             throw new GitHubRateLimitException(resetsAt);
@@ -108,10 +133,22 @@ public sealed class GitHubReleaseClient : IGitHubReleaseClient, IDisposable
 
         await using var json = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         // Source-generated metadata: no reflection-based serializer warm-up on the first check.
-        var release = await JsonSerializer
+        var dto = await JsonSerializer
             .DeserializeAsync(json, GitHubJsonContext.Default.ReleaseDto, cancellationToken)
             .ConfigureAwait(false);
 
+        var release = ToReleaseInfo(dto, installerPattern);
+
+        if (response.Headers.ETag is { } etag)
+            _releaseCache[cacheKey] = new CachedRelease(etag, patternKey, release);
+        else
+            _releaseCache.TryRemove(cacheKey, out _);
+
+        return release;
+    }
+
+    private static ReleaseInfo? ToReleaseInfo(ReleaseDto? release, Regex installerPattern)
+    {
         if (release is null || release.Draft || release.Prerelease ||
             !VersionHelper.TryParseTag(release.TagName, out var version))
             return null;
@@ -125,6 +162,11 @@ public sealed class GitHubReleaseClient : IGitHubReleaseClient, IDisposable
             pageUrl,
             SelectInstaller(release.Assets, installerPattern));
     }
+
+    private static string PatternKey(Regex pattern) => $"{(int)pattern.Options}:{pattern}";
+
+    /// <summary>A parsed release (or <c>null</c>: draft, pre-release, unknown tag) and the ETag it was served with.</summary>
+    private sealed record CachedRelease(EntityTagHeaderValue ETag, string PatternKey, ReleaseInfo? Release);
 
     public Task<string> DownloadAsync(
         ReleaseAsset asset,
