@@ -71,7 +71,7 @@ public sealed partial class MainViewModel : ObservableObject
         _installer = installer;
 
         _apps = AppCatalog.All
-            .Select(app => new AppCardViewModel(app, installer, registry, toasts, dialogs))
+            .Select(app => new AppCardViewModel(app, installer, registry, toasts, dialogs, settingsService))
             .ToList();
 
         foreach (var app in _apps)

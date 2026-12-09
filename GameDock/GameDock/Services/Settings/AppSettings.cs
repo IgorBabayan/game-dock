@@ -24,8 +24,8 @@ public sealed record AppSettings
     public int RestartDelaySeconds { get; set; } = 5;
 
     /// <summary>
-    /// Start App Launcher again once an update has been installed. When disabled, the installer only replaces the
-    /// files and the user starts the new version themselves.
+    /// Start App Launcher, and any app it updates, again once the update has been installed. When disabled, the
+    /// installers only replace the files and the user starts the new version themselves.
     /// </summary>
     public bool StartAfterUpdate { get; set; } = true;
 

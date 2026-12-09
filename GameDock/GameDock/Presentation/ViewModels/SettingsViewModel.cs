@@ -36,7 +36,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private bool _autoUpdate;
 
-    /// <summary>Start App Launcher again after an update has been installed.</summary>
+    /// <summary>Start App Launcher and the apps it updates again after an update has been installed.</summary>
     [ObservableProperty]
     private bool _startAfterUpdate;
 
