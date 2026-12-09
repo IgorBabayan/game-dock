@@ -11,6 +11,7 @@ using GameDock.Services.GitHub;
 using GameDock.Services.Installation;
 using GameDock.Services.Notifications;
 using GameDock.Services.Platform;
+using GameDock.Services.Settings;
 
 namespace GameDock.Presentation.ViewModels;
 
@@ -21,6 +22,7 @@ public sealed partial class AppCardViewModel : ObservableObject
     private readonly IInstalledAppRegistry _registry;
     private readonly IToastService _toasts;
     private readonly IDialogService _dialogs;
+    private readonly ISettingsService _settings;
 
     private CancellationTokenSource? _operation;
 
@@ -29,13 +31,15 @@ public sealed partial class AppCardViewModel : ObservableObject
         IAppInstaller installer,
         IInstalledAppRegistry registry,
         IToastService toasts,
-        IDialogService dialogs)
+        IDialogService dialogs,
+        ISettingsService settings)
     {
         App = app;
         _installer = installer;
         _registry = registry;
         _toasts = toasts;
         _dialogs = dialogs;
+        _settings = settings;
 
         Icon = LoadIcon(app.IconUri);
     }
@@ -298,6 +302,7 @@ public sealed partial class AppCardViewModel : ObservableObject
         var current = Installed;
         var version = VersionHelper.Format(release.Version);
         var operation = BeginOperation("Waiting…", canCancel: true);
+        var startAfterUpdate = false;
 
         // The installer reports stages from a background thread: marshal them to the UI thread.
         var ui = SynchronizationContext.Current;
@@ -322,6 +327,9 @@ public sealed partial class AppCardViewModel : ObservableObject
             _toasts.Show(
                 current is null ? $"{Name} {version} installed" : $"{Name} updated to {version}",
                 NotificationSeverity.Success);
+
+            // Read when the update finishes, so a change made in Settings meanwhile is respected.
+            startAfterUpdate = current is not null && _settings.Current.StartAfterUpdate;
         }
         catch (OperationCanceledException) when (operation.IsCancellationRequested)
         {
@@ -336,6 +344,11 @@ public sealed partial class AppCardViewModel : ObservableObject
         {
             EndOperation();
         }
+
+        // After EndOperation: Installed now points at the new version. The installer itself never starts the app
+        // (it gets /RELAUNCH=0), so "Start app after update" is the only thing that does.
+        if (startAfterUpdate && Installed is not null)
+            Open();
     }
 
     private void ApplyStage(InstallStage stage, string version)

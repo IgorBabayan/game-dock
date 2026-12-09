@@ -69,16 +69,8 @@ public sealed class InnoSetupInstaller : IAppInstaller, IDisposable
             // Past this point the installer runs to completion: cancelling halfway would leave a broken install.
             onStage?.Invoke(InstallStage.Installing);
 
-            // /VERYSILENT              no wizard and no progress window
-            // /SUPPRESSMSGBOXES        answer message boxes with their defaults
-            // /CLOSEAPPLICATIONS       close the app if it is running while its files are replaced
-            // /NORESTARTAPPLICATIONS   do not start it again afterwards (the user opens it from App Launcher)
-            // /ALLUSERS                keep an existing all-users installation in place (asks for admin rights);
-            //                          otherwise the installers default to a per-user install (no UAC prompt)
-            var mode = current is { IsAllUsers: true } ? " /ALLUSERS" : string.Empty;
             var logPath = Path.Combine(folder, "install.log");
-            var arguments =
-                $"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /CLOSEAPPLICATIONS /NORESTARTAPPLICATIONS{mode} /LOG=\"{logPath}\"";
+            var arguments = BuildInstallArguments(allUsers: current is { IsAllUsers: true }, logPath);
 
             int exitCode;
             try
@@ -103,6 +95,23 @@ public sealed class InnoSetupInstaller : IAppInstaller, IDisposable
             _gate.Release();
         }
     }
+
+    /// <summary>Command line of a silent install / update of a managed app.</summary>
+    /// <remarks>
+    /// /VERYSILENT              no wizard and no progress window
+    /// /SUPPRESSMSGBOXES        answer message boxes with their defaults
+    /// /CLOSEAPPLICATIONS       close the app if it is running while its files are replaced
+    /// /NORESTARTAPPLICATIONS   do not let Restart Manager start it again afterwards...
+    /// /RELAUNCH=0              ...nor the installer script: App Launcher starts the app itself if
+    ///                          "Start app after update" is on (installers that relaunch after a silent install
+    ///                          honour this switch)
+    /// /ALLUSERS                keep an existing all-users installation in place (asks for admin rights);
+    ///                          otherwise the installers default to a per-user install (no UAC prompt)
+    /// </remarks>
+    internal static string BuildInstallArguments(bool allUsers, string logPath) =>
+        "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /CLOSEAPPLICATIONS /NORESTARTAPPLICATIONS /RELAUNCH=0" +
+        (allUsers ? " /ALLUSERS" : string.Empty) +
+        $" /LOG=\"{logPath}\"";
 
     public async Task UninstallAsync(ManagedApp app, InstalledApp installed, CancellationToken cancellationToken = default)
     {

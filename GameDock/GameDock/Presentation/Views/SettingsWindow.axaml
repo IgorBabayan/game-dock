@@ -59,7 +59,7 @@
 
                 <CheckBox Margin="0,14,0,0" Content="Start app after update" IsChecked="{Binding StartAfterUpdate}" />
                 <TextBlock Margin="28,4,0,0" Theme="{StaticResource SecondaryText}"
-                           Text="Starts App Launcher again once an update has been installed." />
+                           Text="Starts App Launcher and the apps it updates once an update has been installed." />
 
                 <DockPanel Margin="0,18,0,0">
                     <TextBox DockPanel.Dock="Right"
