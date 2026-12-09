@@ -222,10 +222,35 @@ public class GitHubUpdateServiceTests
         Assert.Throws<ArgumentNullException>(() => new GitHubUpdateService(_client, null!));
     }
 
-    [Fact]
-    public void LaunchInstaller_EmptyPath_Throws()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LaunchInstaller_EmptyPath_Throws(bool relaunch)
     {
-        Assert.ThrowsAny<ArgumentException>(() => _service.LaunchInstaller(" "));
+        Assert.ThrowsAny<ArgumentException>(() => _service.LaunchInstaller(" ", relaunch));
+    }
+
+    [Theory]
+    [InlineData(true, "/RELAUNCH=1")]
+    [InlineData(false, "/RELAUNCH=0")]
+    public void BuildInstallerArguments_PassesRelaunchFlag(bool relaunch, string expected)
+    {
+        var arguments = GitHubUpdateService.BuildInstallerArguments(@"C:\Temp\install.log", relaunch);
+
+        Assert.Contains(expected, arguments);
+        Assert.DoesNotContain(relaunch ? "/RELAUNCH=0" : "/RELAUNCH=1", arguments);
+    }
+
+    [Fact]
+    public void BuildInstallerArguments_IsSilentAndLogsToQuotedPath()
+    {
+        var arguments = GitHubUpdateService.BuildInstallerArguments(@"C:\My Temp\install.log", relaunch: true);
+
+        Assert.Contains("/VERYSILENT", arguments);
+        Assert.Contains("/CLOSEAPPLICATIONS", arguments);
+        // Restart Manager must never start the app: only the installer script does, and only when asked to.
+        Assert.Contains("/NORESTARTAPPLICATIONS", arguments);
+        Assert.EndsWith("/LOG=\"C:\\My Temp\\install.log\"", arguments);
     }
 
     [Fact]

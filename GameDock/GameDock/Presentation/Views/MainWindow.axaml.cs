@@ -18,6 +18,9 @@ public partial class MainWindow : Window
     private long _lastActivationRefresh;
     private ContextMenu? _appMenu;
 
+    /// <summary>State to return to when the window is restored from the taskbar / another launch (Normal or Maximized).</summary>
+    private WindowState _restoreState = WindowState.Normal;
+
     public MainWindow(MainViewModel viewModel)
     {
         InitializeComponent();
@@ -82,6 +85,38 @@ public partial class MainWindow : Window
         _appMenu.Open(button);
     }
 
+    /// <summary>
+    /// Shows the window in front of other apps, restoring it if minimized. Used when App Launcher is started again
+    /// while already running. An open dialog (Settings, confirmation) keeps the focus.
+    /// </summary>
+    public void BringToFront()
+    {
+        if (!IsVisible)
+            Show();
+
+        if (WindowState == WindowState.Minimized)
+            WindowState = _restoreState;
+
+        Window target = this;
+        for (var i = OwnedWindows.Count - 1; i >= 0; i--)
+        {
+            if (OwnedWindows[i].IsVisible)
+            {
+                target = OwnedWindows[i];
+                break;
+            }
+        }
+
+        target.Activate();
+
+        // Windows may refuse to move a background process to the foreground: a brief Topmost brings it up anyway.
+        if (OperatingSystem.IsWindows() && !target.Topmost)
+        {
+            target.Topmost = true;
+            target.Topmost = false;
+        }
+    }
+
     private void OnPreviewKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key != Key.F)
@@ -111,6 +146,10 @@ public partial class MainWindow : Window
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+
+        if (change.Property == WindowStateProperty && change.GetNewValue<WindowState>() is var state
+                                                   && state != WindowState.Minimized)
+            _restoreState = state;
 
         if (change.Property == WindowStateProperty || change.Property == OffScreenMarginProperty)
             UpdateMaximizedLayout();

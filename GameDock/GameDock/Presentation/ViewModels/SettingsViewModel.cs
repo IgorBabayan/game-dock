@@ -20,6 +20,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         var settings = settingsService.Current;
         AutoUpdate = settings.AutoUpdate;
+        StartAfterUpdate = settings.StartAfterUpdate;
         RestartDelayText = settings.RestartDelaySeconds.ToString(CultureInfo.InvariantCulture);
         CurrentVersionText = $"Current version: {VersionHelper.Format(updateService.CurrentVersion)}";
         IsNotInstalled = !updateService.IsInstalled;
@@ -34,6 +35,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <summary>Check GitHub for a new release of App Launcher on every start and install it automatically.</summary>
     [ObservableProperty]
     private bool _autoUpdate;
+
+    /// <summary>Start App Launcher again after an update has been installed.</summary>
+    [ObservableProperty]
+    private bool _startAfterUpdate;
 
     /// <summary>Text of the "Seconds before auto-restart" box.</summary>
     [ObservableProperty]
@@ -73,8 +78,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <summary>Enabled once "Check for updates" (or the startup check) found a newer version.</summary>
     [RelayCommand(CanExecute = nameof(CanDownloadAndUpdate))]
     private Task DownloadAndUpdateAsync() =>
-        // Use the value in the box even if Settings was not saved yet.
-        _autoUpdater.DownloadAndInstallAsync(TryGetRestartDelay(out var seconds) ? seconds : null);
+        // Use the values in the dialog even if Settings was not saved yet.
+        _autoUpdater.DownloadAndInstallAsync(TryGetRestartDelay(out var seconds) ? seconds : null, StartAfterUpdate);
 
     private bool CanDownloadAndUpdate() =>
         _autoUpdater.AvailableUpdate is not null && _autoUpdater.CanInstall && !_autoUpdater.IsBusy;
@@ -87,6 +92,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _settingsService.Save(_settingsService.Current with
         {
             AutoUpdate = AutoUpdate,
+            StartAfterUpdate = StartAfterUpdate,
             RestartDelaySeconds = restartDelay
         });
 

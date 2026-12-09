@@ -23,6 +23,12 @@ public sealed record AppSettings
     /// </summary>
     public int RestartDelaySeconds { get; set; } = 5;
 
+    /// <summary>
+    /// Start App Launcher again once an update has been installed. When disabled, the installer only replaces the
+    /// files and the user starts the new version themselves.
+    /// </summary>
+    public bool StartAfterUpdate { get; set; } = true;
+
     /// <summary>Show apps as cards (grid) or rows (list).</summary>
     public AppViewMode ViewMode { get; set; } = AppViewMode.Grid;
 
