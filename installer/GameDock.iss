@@ -79,13 +79,16 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Tasks: deskto
 
 [Run]
 Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(AppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
-; Auto-update (silent install started by the app with /RELAUNCH=1, always): start the new version again.
+; Auto-update: start the new version again after ANY silent install. App Launcher always restarts after its own update,
+; and the decision must not depend on the version that started the installer: older builds passed /RELAUNCH=0 when
+; "Start app after update" was off (that setting is now only for managed apps).
 ; runasoriginaluser keeps the app un-elevated even if the update needed admin rights.
 ; --after-update makes it wait for the old version to release its single-instance lock instead of just activating it.
 Filename: "{app}\{#AppExeName}"; Parameters: "--after-update"; Flags: nowait runasoriginaluser; Check: ShouldRelaunch
 
 [Code]
+// /RELAUNCH is deliberately ignored (see [Run]); an interactive install offers "Launch App Launcher" instead.
 function ShouldRelaunch: Boolean;
 begin
-  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+  Result := WizardSilent;
 end;
