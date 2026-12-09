@@ -26,6 +26,7 @@ public class JsonSettingsServiceTests : IDisposable
         {
             AutoUpdate = false,
             RestartDelaySeconds = 42,
+            StartAfterUpdate = false,
             ViewMode = AppViewMode.List,
             SortMode = AppSortMode.RecentlyUpdated
         };
@@ -87,7 +88,20 @@ public class JsonSettingsServiceTests : IDisposable
 
         Assert.False(current.AutoUpdate);
         Assert.Equal(5, current.RestartDelaySeconds);
+        Assert.True(current.StartAfterUpdate);
         Assert.Equal(AppViewMode.Grid, current.ViewMode);
+    }
+
+    [Fact]
+    public void Load_StartAfterUpdateDisabled_IsRead()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+        File.WriteAllText(FilePath, """{ "StartAfterUpdate": false }""");
+
+        var current = new JsonSettingsService(FilePath).Current;
+
+        Assert.False(current.StartAfterUpdate);
+        Assert.True(current.AutoUpdate);
     }
 
     [Fact]

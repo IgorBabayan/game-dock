@@ -34,10 +34,12 @@ public interface IUpdateService
     Task<string> DownloadAsync(ReleaseInfo update, IProgress<DownloadProgress>? progress, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Starts the installer silently. The installer closes this app, installs the update and starts the app again,
-    /// so the caller must shut the application down right after this returns.
+    /// Starts the installer silently. The installer closes this app and installs the update, so the caller must shut
+    /// the application down right after this returns.
     /// </summary>
-    void LaunchInstaller(string installerPath);
+    /// <param name="installerPath">Installer returned by <see cref="DownloadAsync"/>.</param>
+    /// <param name="relaunch">Start the new version once the installation has finished.</param>
+    void LaunchInstaller(string installerPath, bool relaunch);
 
     /// <summary>Removes installers downloaded by previous updates. Never throws.</summary>
     void CleanupDownloads();

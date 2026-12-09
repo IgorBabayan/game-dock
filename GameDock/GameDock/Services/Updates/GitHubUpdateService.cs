@@ -92,26 +92,31 @@ public sealed partial class GitHubUpdateService : IUpdateService, IDisposable
         return _releaseClient.DownloadAsync(installer, DownloadFolder, progress, signatureVerifier, cancellationToken);
     }
 
-    public void LaunchInstaller(string installerPath)
+    public void LaunchInstaller(string installerPath, bool relaunch)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(installerPath);
 
-        var logPath = Path.Combine(DownloadFolder, "install.log");
-
-        // /VERYSILENT              no wizard and no progress window
-        // /CLOSEAPPLICATIONS       close this app if it is still running when files are replaced
-        // /NORESTARTAPPLICATIONS   do not let Restart Manager start it again...
-        // /RELAUNCH=1              ...because the installer script starts it itself after installation
         // Only the start matters (the app exits right after): release the process handle immediately.
         Process.Start(new ProcessStartInfo
         {
             FileName = installerPath,
-            Arguments = $"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /NORESTARTAPPLICATIONS /RELAUNCH=1 /LOG=\"{logPath}\"",
+            Arguments = BuildInstallerArguments(Path.Combine(DownloadFolder, "install.log"), relaunch),
             // Shell execute lets Windows show the UAC prompt if the app was installed for all users.
             UseShellExecute = true,
             WorkingDirectory = DownloadFolder
         })?.Dispose();
     }
+
+    /// <summary>Command line of the silent update installer.</summary>
+    /// <remarks>
+    /// /VERYSILENT              no wizard and no progress window
+    /// /CLOSEAPPLICATIONS       close this app if it is still running when files are replaced
+    /// /NORESTARTAPPLICATIONS   do not let Restart Manager start it again...
+    /// /RELAUNCH=1|0            ...the installer script starts it itself after installation, if asked to
+    /// </remarks>
+    internal static string BuildInstallerArguments(string logPath, bool relaunch) =>
+        "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /NORESTARTAPPLICATIONS " +
+        $"/RELAUNCH={(relaunch ? 1 : 0)} /LOG=\"{logPath}\"";
 
     public void OpenReleasePage(ReleaseInfo update)
     {

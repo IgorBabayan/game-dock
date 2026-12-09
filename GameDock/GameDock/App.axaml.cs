@@ -1,6 +1,7 @@
 ﻿using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Threading;
 using GameDock.Extensions;
 using GameDock.Presentation.Services;
 using GameDock.Presentation.Views;
@@ -42,6 +43,9 @@ public partial class App : Application
             // Auto-update runs in the background once the window is on screen and reports through toasts:
             // download progress, then a countdown before the launcher restarts into the new version.
             mainWindow.Opened += OnMainWindowOpened;
+
+            // Another copy was started: it exits right away and asks this one to show its window instead.
+            Program.InstanceGuard?.StartListening(() => Dispatcher.UIThread.Post(BringMainWindowToFront));
         }
 
         base.OnFrameworkInitializationCompleted();
@@ -54,6 +58,12 @@ public partial class App : Application
 
         if (_services is not null)
             _ = RunAutoUpdateAsync(_services);
+    }
+
+    private static void BringMainWindowToFront()
+    {
+        if (Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: MainWindow window })
+            window.BringToFront();
     }
 
     private static async Task RunAutoUpdateAsync(IServiceProvider services)
