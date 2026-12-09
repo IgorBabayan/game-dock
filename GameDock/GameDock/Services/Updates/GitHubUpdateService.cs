@@ -112,8 +112,8 @@ public sealed partial class GitHubUpdateService : IUpdateService, IDisposable
     /// /VERYSILENT              no wizard and no progress window
     /// /CLOSEAPPLICATIONS       close this app if it is still running when files are replaced
     /// /NORESTARTAPPLICATIONS   do not let Restart Manager start it again...
-    /// /RELAUNCH=1              ...because the installer script starts it itself after installation (always: App
-    ///                          Launcher restarts after its own update whatever "Start app after update" says)
+    /// /RELAUNCH=1              ...because the installer script starts it itself after installation (it does so after
+    ///                          any silent install; the switch is kept for installers built before that change)
     /// </remarks>
     internal static string BuildInstallerArguments(string logPath) =>
         $"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /NORESTARTAPPLICATIONS /RELAUNCH=1 /LOG=\"{logPath}\"";

@@ -32,4 +32,9 @@
       <ProjectReference Include="..\GameDock\GameDock.csproj" />
     </ItemGroup>
 
+    <ItemGroup>
+      <!-- The Windows installer script, checked as text (relaunch after the app's own update). -->
+      <None Include="..\..\installer\GameDock.iss" Link="Packaging\GameDock.iss" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+
 </Project>
