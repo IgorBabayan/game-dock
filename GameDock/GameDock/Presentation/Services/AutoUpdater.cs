@@ -99,7 +99,7 @@ public sealed partial class AutoUpdater(
         }
     }
 
-    public async Task DownloadAndInstallAsync(int? restartDelaySeconds = null, bool? startAfterUpdate = null)
+    public async Task DownloadAndInstallAsync(int? restartDelaySeconds = null)
     {
         var update = AvailableUpdate;
         if (update is null || IsBusy || !updateService.IsInstalled)
@@ -128,15 +128,13 @@ public sealed partial class AutoUpdater(
             var installerPath = await updateService.DownloadAsync(update, progress, cancellation.Token);
             toastService.Dismiss(toast);
 
-            var settings = settingsService.Current;
-            var relaunch = startAfterUpdate ?? settings.StartAfterUpdate;
-
-            if (!await CountdownAsync(restartDelaySeconds ?? settings.RestartDelaySeconds, relaunch))
+            if (!await CountdownAsync(restartDelaySeconds ?? settingsService.Current.RestartDelaySeconds))
                 return;
 
-            updateService.LaunchInstaller(installerPath, relaunch);
+            // App Launcher always restarts after its own update; "Start app after update" is only for managed apps.
+            updateService.LaunchInstaller(installerPath);
 
-            // Exit now so the installer can replace the files; it starts the new version afterwards if asked to.
+            // Exit now so the installer can replace the files; it starts the new version afterwards.
             WindowHelper.ShutdownApplication();
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
@@ -185,26 +183,24 @@ public sealed partial class AutoUpdater(
         toast.SetAction("Download", () => updateService.OpenReleasePage(update));
     }
 
-    /// <summary>Shows "App Launcher will restart in N seconds" (or "close", without relaunch) and ticks it down.</summary>
+    /// <summary>Shows "App Launcher will restart in N seconds" and ticks it down.</summary>
     /// <returns><c>false</c> if the user cancelled the restart.</returns>
-    private async Task<bool> CountdownAsync(int restartDelaySeconds, bool relaunch)
+    private async Task<bool> CountdownAsync(int restartDelaySeconds)
     {
         var seconds = Math.Clamp(restartDelaySeconds, 0, AppSettings.MaxRestartDelaySeconds);
         if (seconds == 0)
             return true;
 
         using var cancellation = new CancellationTokenSource();
-        var toast = toastService.ShowPersistent(CountdownMessage(seconds, relaunch));
-        toast.Details = relaunch
-            ? "The new version starts automatically after installation."
-            : "Start App Launcher again once the installation has finished.";
+        var toast = toastService.ShowPersistent(CountdownMessage(seconds));
+        toast.Details = "The new version starts automatically after installation.";
         toast.SetAction("Cancel", cancellation.Cancel);
 
         try
         {
             for (var remaining = seconds; remaining > 0; remaining--)
             {
-                toast.Message = CountdownMessage(remaining, relaunch);
+                toast.Message = CountdownMessage(remaining);
                 toast.Progress = (double)remaining / seconds;
                 await Task.Delay(TimeSpan.FromSeconds(1), cancellation.Token);
             }
@@ -230,13 +226,10 @@ public sealed partial class AutoUpdater(
         return update;
     }
 
-    internal static string CountdownMessage(int seconds, bool relaunch)
-    {
-        var unit = seconds == 1 ? "1 second" : $"{seconds} seconds";
-        return relaunch
-            ? $"App Launcher will restart in {unit}"
-            : $"App Launcher will close in {unit} to install the update";
-    }
+    internal static string CountdownMessage(int seconds) =>
+        seconds == 1
+            ? "App Launcher will restart in 1 second"
+            : $"App Launcher will restart in {seconds} seconds";
 
     private static bool IsCheckError(Exception ex) =>
         ex is HttpRequestException or OperationCanceledException or JsonException or IOException;

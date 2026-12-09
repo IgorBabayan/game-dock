@@ -36,7 +36,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private bool _autoUpdate;
 
-    /// <summary>Start App Launcher and the apps it updates again after an update has been installed.</summary>
+    /// <summary>Start an app once App Launcher has updated it (App Launcher itself always restarts).</summary>
     [ObservableProperty]
     private bool _startAfterUpdate;
 
@@ -78,8 +78,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <summary>Enabled once "Check for updates" (or the startup check) found a newer version.</summary>
     [RelayCommand(CanExecute = nameof(CanDownloadAndUpdate))]
     private Task DownloadAndUpdateAsync() =>
-        // Use the values in the dialog even if Settings was not saved yet.
-        _autoUpdater.DownloadAndInstallAsync(TryGetRestartDelay(out var seconds) ? seconds : null, StartAfterUpdate);
+        // Use the value in the box even if Settings was not saved yet.
+        _autoUpdater.DownloadAndInstallAsync(TryGetRestartDelay(out var seconds) ? seconds : null);
 
     private bool CanDownloadAndUpdate() =>
         _autoUpdater.AvailableUpdate is not null && _autoUpdater.CanInstall && !_autoUpdater.IsBusy;

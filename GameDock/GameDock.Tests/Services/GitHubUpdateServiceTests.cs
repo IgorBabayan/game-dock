@@ -222,29 +222,26 @@ public class GitHubUpdateServiceTests
         Assert.Throws<ArgumentNullException>(() => new GitHubUpdateService(_client, null!));
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void LaunchInstaller_EmptyPath_Throws(bool relaunch)
+    [Fact]
+    public void LaunchInstaller_EmptyPath_Throws()
     {
-        Assert.ThrowsAny<ArgumentException>(() => _service.LaunchInstaller(" ", relaunch));
+        Assert.ThrowsAny<ArgumentException>(() => _service.LaunchInstaller(" "));
     }
 
-    [Theory]
-    [InlineData(true, "/RELAUNCH=1")]
-    [InlineData(false, "/RELAUNCH=0")]
-    public void BuildInstallerArguments_PassesRelaunchFlag(bool relaunch, string expected)
+    [Fact]
+    public void BuildInstallerArguments_AlwaysRelaunchesAppLauncher()
     {
-        var arguments = GitHubUpdateService.BuildInstallerArguments(@"C:\Temp\install.log", relaunch);
+        // "Start app after update" is only for managed apps: App Launcher restarts after its own update in any case.
+        var arguments = GitHubUpdateService.BuildInstallerArguments(@"C:\Temp\install.log");
 
-        Assert.Contains(expected, arguments);
-        Assert.DoesNotContain(relaunch ? "/RELAUNCH=0" : "/RELAUNCH=1", arguments);
+        Assert.Contains("/RELAUNCH=1", arguments);
+        Assert.DoesNotContain("/RELAUNCH=0", arguments);
     }
 
     [Fact]
     public void BuildInstallerArguments_IsSilentAndLogsToQuotedPath()
     {
-        var arguments = GitHubUpdateService.BuildInstallerArguments(@"C:\My Temp\install.log", relaunch: true);
+        var arguments = GitHubUpdateService.BuildInstallerArguments(@"C:\My Temp\install.log");
 
         Assert.Contains("/VERYSILENT", arguments);
         Assert.Contains("/CLOSEAPPLICATIONS", arguments);

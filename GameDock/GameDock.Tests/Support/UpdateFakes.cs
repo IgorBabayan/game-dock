@@ -41,8 +41,8 @@ internal sealed class FakeUpdateService : IUpdateService
 
     public ReleaseInfo? Latest { get; init; } = NewRelease;
 
-    /// <summary><c>relaunch</c> of every <see cref="LaunchInstaller"/> call.</summary>
-    public List<bool> Launches { get; } = [];
+    /// <summary>Number of <see cref="LaunchInstaller"/> calls.</summary>
+    public int Launches { get; private set; }
 
     public void OpenReleasePage(ReleaseInfo update)
     {
@@ -57,10 +57,10 @@ internal sealed class FakeUpdateService : IUpdateService
         CancellationToken cancellationToken = default) =>
         Task.FromResult(InstallerPath);
 
-    public void LaunchInstaller(string installerPath, bool relaunch)
+    public void LaunchInstaller(string installerPath)
     {
         Assert.Equal(InstallerPath, installerPath);
-        Launches.Add(relaunch);
+        Launches++;
     }
 
     public void CleanupDownloads()
@@ -115,15 +115,15 @@ internal sealed class FakeAutoUpdater : IAutoUpdater
 
     public bool CanInstall { get; init; } = true;
 
-    public List<(int? RestartDelaySeconds, bool? StartAfterUpdate)> Installs { get; } = [];
+    public List<int?> Installs { get; } = [];
 
     public Task RunOnStartupAsync() => Task.CompletedTask;
 
     public Task<bool> CheckForUpdatesAsync() => Task.FromResult(AvailableUpdate is not null);
 
-    public Task DownloadAndInstallAsync(int? restartDelaySeconds = null, bool? startAfterUpdate = null)
+    public Task DownloadAndInstallAsync(int? restartDelaySeconds = null)
     {
-        Installs.Add((restartDelaySeconds, startAfterUpdate));
+        Installs.Add(restartDelaySeconds);
         return Task.CompletedTask;
     }
 
