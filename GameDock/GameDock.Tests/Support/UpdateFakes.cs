@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using GameDock.Presentation.Services;
 using GameDock.Presentation.Services.Toasts;
 using GameDock.Services.GitHub;
