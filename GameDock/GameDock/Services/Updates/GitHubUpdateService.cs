@@ -92,7 +92,7 @@ public sealed partial class GitHubUpdateService : IUpdateService, IDisposable
         return _releaseClient.DownloadAsync(installer, DownloadFolder, progress, signatureVerifier, cancellationToken);
     }
 
-    public void LaunchInstaller(string installerPath, bool relaunch)
+    public void LaunchInstaller(string installerPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(installerPath);
 
@@ -100,7 +100,7 @@ public sealed partial class GitHubUpdateService : IUpdateService, IDisposable
         Process.Start(new ProcessStartInfo
         {
             FileName = installerPath,
-            Arguments = BuildInstallerArguments(Path.Combine(DownloadFolder, "install.log"), relaunch),
+            Arguments = BuildInstallerArguments(Path.Combine(DownloadFolder, "install.log")),
             // Shell execute lets Windows show the UAC prompt if the app was installed for all users.
             UseShellExecute = true,
             WorkingDirectory = DownloadFolder
@@ -112,11 +112,11 @@ public sealed partial class GitHubUpdateService : IUpdateService, IDisposable
     /// /VERYSILENT              no wizard and no progress window
     /// /CLOSEAPPLICATIONS       close this app if it is still running when files are replaced
     /// /NORESTARTAPPLICATIONS   do not let Restart Manager start it again...
-    /// /RELAUNCH=1|0            ...the installer script starts it itself after installation, if asked to
+    /// /RELAUNCH=1              ...because the installer script starts it itself after installation (always: App
+    ///                          Launcher restarts after its own update whatever "Start app after update" says)
     /// </remarks>
-    internal static string BuildInstallerArguments(string logPath, bool relaunch) =>
-        "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /NORESTARTAPPLICATIONS " +
-        $"/RELAUNCH={(relaunch ? 1 : 0)} /LOG=\"{logPath}\"";
+    internal static string BuildInstallerArguments(string logPath) =>
+        $"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /NORESTARTAPPLICATIONS /RELAUNCH=1 /LOG=\"{logPath}\"";
 
     public void OpenReleasePage(ReleaseInfo update)
     {

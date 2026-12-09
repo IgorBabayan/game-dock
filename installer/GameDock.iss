@@ -79,8 +79,8 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Tasks: deskto
 
 [Run]
 Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(AppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
-; Auto-update (silent install started by the app with /RELAUNCH=1, i.e. "Start app after update" is on): start the
-; new version again. runasoriginaluser keeps the app un-elevated even if the update needed admin rights.
+; Auto-update (silent install started by the app with /RELAUNCH=1, always): start the new version again.
+; runasoriginaluser keeps the app un-elevated even if the update needed admin rights.
 ; --after-update makes it wait for the old version to release its single-instance lock instead of just activating it.
 Filename: "{app}\{#AppExeName}"; Parameters: "--after-update"; Flags: nowait runasoriginaluser; Check: ShouldRelaunch
 

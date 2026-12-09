@@ -53,9 +53,8 @@ public class SettingsViewModelTests
         viewModel.RestartDelayText = "7";
         await viewModel.DownloadAndUpdateCommand.ExecuteAsync(null);
 
-        var install = Assert.Single(autoUpdater.Installs);
-        Assert.Equal(7, install.RestartDelaySeconds);
-        Assert.False(install.StartAfterUpdate);
+        // App Launcher always restarts after its own update: only the countdown comes from the dialog.
+        Assert.Equal(7, Assert.Single(autoUpdater.Installs));
     }
 
     private static SettingsViewModel Create(FakeSettingsService settings, FakeAutoUpdater? autoUpdater = null) =>

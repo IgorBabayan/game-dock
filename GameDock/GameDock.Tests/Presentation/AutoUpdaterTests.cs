@@ -15,27 +15,26 @@ public class AutoUpdaterTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task RunOnStartup_InstallsWithStartAfterUpdateSetting(bool startAfterUpdate)
+    public async Task RunOnStartup_InstallsWhateverStartAfterUpdateSays(bool startAfterUpdate)
     {
+        // "Start app after update" is only for managed apps; App Launcher always restarts after its own update.
         var updater = CreateUpdater(new AppSettings { RestartDelaySeconds = 0, StartAfterUpdate = startAfterUpdate });
 
         await updater.RunOnStartupAsync();
 
-        Assert.Equal(startAfterUpdate, Assert.Single(_updates.Launches));
+        Assert.Equal(1, _updates.Launches);
         Assert.False(updater.IsBusy);
     }
 
-    [Theory]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    public async Task DownloadAndInstall_ExplicitValue_OverridesSetting(bool saved, bool requested)
+    [Fact]
+    public async Task DownloadAndInstall_ExplicitDelay_Installs()
     {
-        var updater = CreateUpdater(new AppSettings { AutoUpdate = false, StartAfterUpdate = saved });
+        var updater = CreateUpdater(new AppSettings { AutoUpdate = false, RestartDelaySeconds = 300 });
         await updater.CheckForUpdatesAsync();
 
-        await updater.DownloadAndInstallAsync(restartDelaySeconds: 0, startAfterUpdate: requested);
+        await updater.DownloadAndInstallAsync(restartDelaySeconds: 0);
 
-        Assert.Equal(requested, Assert.Single(_updates.Launches));
+        Assert.Equal(1, _updates.Launches);
     }
 
     [Fact]
@@ -45,28 +44,26 @@ public class AutoUpdaterTests
 
         await updater.RunOnStartupAsync();
 
-        Assert.Empty(_updates.Launches);
+        Assert.Equal(0, _updates.Launches);
     }
 
     [Fact]
-    public async Task Countdown_WithoutStartAfterUpdate_SaysTheAppWillClose()
+    public async Task Countdown_StartAfterUpdateOff_StillSaysTheAppWillRestart()
     {
         var updater = CreateUpdater(new AppSettings { RestartDelaySeconds = 1, StartAfterUpdate = false });
 
         await updater.RunOnStartupAsync();
 
-        Assert.Contains(AutoUpdater.CountdownMessage(1, relaunch: false), _toasts.Messages);
-        Assert.DoesNotContain(_toasts.Messages, m => m.Contains("restart", StringComparison.Ordinal));
-        Assert.False(Assert.Single(_updates.Launches));
+        Assert.Contains(AutoUpdater.CountdownMessage(1), _toasts.Messages);
+        Assert.DoesNotContain(_toasts.Messages, m => m.Contains("will close", StringComparison.Ordinal));
+        Assert.Equal(1, _updates.Launches);
     }
 
     [Theory]
-    [InlineData(5, true, "App Launcher will restart in 5 seconds")]
-    [InlineData(1, true, "App Launcher will restart in 1 second")]
-    [InlineData(5, false, "App Launcher will close in 5 seconds to install the update")]
-    [InlineData(1, false, "App Launcher will close in 1 second to install the update")]
-    public void CountdownMessage_DependsOnRelaunch(int seconds, bool relaunch, string expected)
+    [InlineData(5, "App Launcher will restart in 5 seconds")]
+    [InlineData(1, "App Launcher will restart in 1 second")]
+    public void CountdownMessage_SaysRestart(int seconds, string expected)
     {
-        Assert.Equal(expected, AutoUpdater.CountdownMessage(seconds, relaunch));
+        Assert.Equal(expected, AutoUpdater.CountdownMessage(seconds));
     }
 }

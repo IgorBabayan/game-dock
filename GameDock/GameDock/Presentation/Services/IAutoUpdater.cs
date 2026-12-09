@@ -29,14 +29,12 @@ public interface IAutoUpdater : INotifyPropertyChanged
     Task<bool> CheckForUpdatesAsync();
 
     /// <summary>
-    /// Downloads <see cref="AvailableUpdate"/>, counts down, installs it and (if enabled) restarts into the new version.
+    /// Downloads <see cref="AvailableUpdate"/>, counts down, installs it and restarts into the new version (always:
+    /// "Start app after update" only applies to the apps App Launcher manages).
     /// Problems are reported with toasts; never throws.
     /// </summary>
     /// <param name="restartDelaySeconds">
     /// Countdown length; <c>null</c> uses the saved <c>RestartDelaySeconds</c> setting.
     /// </param>
-    /// <param name="startAfterUpdate">
-    /// Start the new version after installation; <c>null</c> uses the saved <c>StartAfterUpdate</c> setting.
-    /// </param>
-    Task DownloadAndInstallAsync(int? restartDelaySeconds = null, bool? startAfterUpdate = null);
+    Task DownloadAndInstallAsync(int? restartDelaySeconds = null);
 }
