@@ -101,6 +101,27 @@ public class SingleInstanceGuardTests : IDisposable
     }
 
     [Fact]
+    public async Task SignalRunningInstance_BackToBackLaunches_AreAllDelivered()
+    {
+        // Regression: a client connecting while the previous one was being served used to be lost on Linux / macOS.
+        const int launches = 10;
+        using var guard = SingleInstanceGuard.TryAcquire(Folder)!;
+        var count = 0;
+        var all = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        guard.StartListening(() =>
+        {
+            if (Interlocked.Increment(ref count) == launches)
+                all.TrySetResult();
+        });
+
+        for (var i = 0; i < launches; i++)
+            Assert.True(SingleInstanceGuard.SignalRunningInstance(Folder, Timeout));
+
+        await all.Task.WaitAsync(Timeout);
+        Assert.Equal(launches, Volatile.Read(ref count));
+    }
+
+    [Fact]
     public void SignalRunningInstance_NobodyListening_ReturnsFalse()
     {
         Assert.False(SingleInstanceGuard.SignalRunningInstance(Folder, TimeSpan.FromMilliseconds(200)));

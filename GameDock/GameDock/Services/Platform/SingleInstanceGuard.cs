@@ -28,9 +28,13 @@ public sealed class SingleInstanceGuard : IDisposable
     /// <summary>A connected client must send its message quickly; a silent one must not block later activations.</summary>
     private static readonly TimeSpan MessageTimeout = TimeSpan.FromSeconds(2);
 
+    /// <summary>Upper bound for <see cref="Dispose"/> to wait for the listener to close its pipe.</summary>
+    private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(2);
+
     private readonly FileStream? _lock;
     private readonly string _pipeName;
     private CancellationTokenSource? _listening;
+    private Task? _listenTask;
 
     private SingleInstanceGuard(FileStream? lockFile, string pipeName)
     {
@@ -133,13 +137,29 @@ public sealed class SingleInstanceGuard : IDisposable
 
         _listening = new CancellationTokenSource();
         var token = _listening.Token;
-        _ = Task.Run(() => ListenAsync(onActivationRequested, token), token);
+        _listenTask = Task.Run(() => ListenAsync(onActivationRequested, token), token);
     }
 
+    /// <summary>
+    /// Stops listening (the pipe is closed when this returns, so no later copy can reach this one any more) and
+    /// releases the lock.
+    /// </summary>
     public void Dispose()
     {
-        // Cancelled but not disposed: the listener may still be linking a timeout to its token.
-        _listening?.Cancel();
+        if (_listening is not null)
+        {
+            _listening.Cancel();
+            try
+            {
+                if (_listenTask?.Wait(StopTimeout) ?? true)
+                    _listening.Dispose();
+            }
+            catch (AggregateException)
+            {
+                // Cancelled before it started: nothing was opened.
+                _listening.Dispose();
+            }
+        }
 
         _lock?.Dispose();
     }
@@ -162,47 +182,87 @@ public sealed class SingleInstanceGuard : IDisposable
             : Path.Combine(Path.GetTempPath(), $"GameDock-{hash:x16}.sock");
     }
 
+    /// <remarks>
+    /// The next server instance is opened <b>before</b> the connected one is served and closed, so the pipe never
+    /// disappears between clients. On Linux / macOS a client that connected in such a gap would land in the backlog of
+    /// a socket about to close: its message would be accepted by the OS and then lost.
+    /// </remarks>
     private async Task ListenAsync(Action onActivationRequested, CancellationToken cancellationToken)
     {
+        // We hold the lock, so a socket file left here can only be from a copy that crashed.
+        DeleteStaleSocket();
+
         var buffer = new byte[1];
-
-        while (!cancellationToken.IsCancellationRequested)
+        NamedPipeServerStream? server = null;
+        try
         {
-            try
+            while (!cancellationToken.IsCancellationRequested)
             {
-                // We hold the lock, so a socket file left here can only be from a copy that crashed.
-                DeleteStaleSocket();
-
-                await using var server = new NamedPipeServerStream(_pipeName, PipeDirection.In, 1,
-                    PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-                await server.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
-
-                using var messageTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                messageTimeout.CancelAfter(MessageTimeout);
-                var read = await server.ReadAsync(buffer, messageTimeout.Token).ConfigureAwait(false);
-
-                if (read == 1 && buffer[0] == ActivateMessage)
-                    onActivationRequested();
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                return;
-            }
-            catch (Exception ex)
-            {
-                // A client that disconnected or timed out, or a pipe that cannot be created right now: try again,
-                // without spinning if the problem persists. Never let this take the app down.
-                Debug.WriteLine($"Single-instance listener: {ex.Message}");
+                NamedPipeServerStream? connected = null;
                 try
                 {
-                    await Task.Delay(RetryInterval, cancellationToken).ConfigureAwait(false);
+                    server ??= CreateServer();
+                    await server.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
+
+                    connected = server;
+                    server = null;
+                    server = CreateServer();
+
+                    if (await ReadActivationAsync(connected, buffer, cancellationToken).ConfigureAwait(false))
+                        onActivationRequested();
                 }
-                catch (OperationCanceledException)
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
                     return;
                 }
+                catch (Exception ex)
+                {
+                    // A client that disconnected or timed out, or a pipe that cannot be created right now.
+                    // Never let this take the app down.
+                    Debug.WriteLine($"Single-instance listener: {ex.Message}");
+
+                    if (connected is null)
+                    {
+                        // The waiting instance itself failed: replace it, without spinning if the problem persists.
+                        server?.Dispose();
+                        server = null;
+                        try
+                        {
+                            await Task.Delay(RetryInterval, cancellationToken).ConfigureAwait(false);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            return;
+                        }
+                    }
+                }
+                finally
+                {
+                    connected?.Dispose();
+                }
             }
         }
+        finally
+        {
+            server?.Dispose();
+        }
+    }
+
+    /// <summary>Two instances: the one waiting for the next client and the one serving the current client.</summary>
+    private NamedPipeServerStream CreateServer() =>
+        new(_pipeName, PipeDirection.In, maxNumberOfServerInstances: 2, PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+
+    private static async Task<bool> ReadActivationAsync(
+        NamedPipeServerStream connected,
+        byte[] buffer,
+        CancellationToken cancellationToken)
+    {
+        using var messageTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        messageTimeout.CancelAfter(MessageTimeout);
+
+        var read = await connected.ReadAsync(buffer, messageTimeout.Token).ConfigureAwait(false);
+        return read == 1 && buffer[0] == ActivateMessage;
     }
 
     private void DeleteStaleSocket()
