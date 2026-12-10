@@ -48,6 +48,28 @@ public static class PlatformInfo
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>
+    /// Architecture as AppImage file names spell it: <c>x86_64</c>, <c>aarch64</c> (other architectures unchanged).
+    /// </summary>
+    public static string AppImageArchitecture { get; } = RuntimeInformation.OSArchitecture switch
+    {
+        Architecture.X64 => "x86_64",
+        Architecture.Arm64 => "aarch64",
+        var other => ArchitectureId(other)
+    };
+
+    /// <summary>
+    /// Matches single-file Linux AppImages for this machine, named <c>&lt;prefix&gt;&lt;version&gt;-&lt;arch&gt;.AppImage</c>,
+    /// e.g. <c>keynova-0.1.0-x86_64.AppImage</c>.
+    /// </summary>
+    public static Regex AppImagePattern(string fileNamePrefix) => new(
+        $@"^{Regex.Escape(fileNamePrefix)}.*-{Regex.Escape(AppImageArchitecture)}\.AppImage$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>An AppImage is installed as is (copied and made executable), not unpacked.</summary>
+    public static bool IsAppImage(string fileName) =>
+        fileName.EndsWith(".AppImage", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
     /// DoNotVerify: on a fresh Linux account <c>~/.config</c> or <c>~/.local/share</c> may not exist yet, and the
     /// default lookup would then return an empty string (= the current directory). The folders are created on write.
     /// </summary>

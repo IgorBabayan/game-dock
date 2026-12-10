@@ -111,6 +111,30 @@ public class AppInstallerDownloadsTests : IDisposable
     }
 
     [Fact]
+    public async Task Portable_AppImage_IsInstalledAsTheExecutable()
+    {
+        // AppImages are a Linux format; Unix file modes are not available on Windows.
+        if (OperatingSystem.IsWindows())
+            return;
+
+        var app = TestApps.Create(id: _app.Id, exeName: "keynova.exe");
+        var installer = new PortableAppInstaller(_client, new PortableAppRegistry(), DownloadRoot);
+        _client.Content = "#!/bin/sh\n"u8.ToArray();
+
+        await installer.InstallAsync(app, Release("keynova-1.0.0-x86_64.AppImage"), null, null, null);
+
+        var installed = Assert.IsType<InstalledApp>(new PortableAppRegistry().Find(app));
+        var executable = Path.Combine(PortableAppRegistry.GetInstallFolder(app), "keynova");
+        Assert.Equal(new Version(1, 0, 0), installed.Version);
+        Assert.Equal(executable, installed.GetExePath(app.ExeName));
+        Assert.Equal("#!/bin/sh\n", File.ReadAllText(executable));
+        Assert.True((File.GetUnixFileMode(executable) & UnixFileMode.UserExecute) != 0);
+
+        // Moved, not copied: nothing is left in the download folder.
+        Assert.False(File.Exists(_client.DownloadedPath));
+    }
+
+    [Fact]
     public async Task InnoSetup_InstallerRan_DeletesTheDownloadedSetup()
     {
         // Starting a process with shell execute is only predictable on Windows: there, a file that is not a valid
