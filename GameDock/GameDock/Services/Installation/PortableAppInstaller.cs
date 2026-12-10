@@ -10,7 +10,8 @@ using GameDock.Services.Platform;
 namespace GameDock.Services.Installation;
 
 /// <summary>
-/// Linux / macOS: installs the apps from portable release archives (<c>.tar.gz</c> / <c>.zip</c>) into
+/// Linux / macOS: installs the apps from portable release archives (<c>.tar.gz</c> / <c>.zip</c>) or, on Linux,
+/// single-file AppImages into
 /// <see cref="PlatformInfo.PortableAppsFolder"/>, per user and without admin rights.
 /// Updates unpack next to the current version and swap folders, so a failed update keeps the old version.
 /// Only one operation runs at a time; the others wait in line.
@@ -212,7 +213,10 @@ public sealed class PortableAppInstaller : IAppInstaller, IDisposable
 
         try
         {
-            Extract(archive, staging);
+            if (PlatformInfo.IsAppImage(archive))
+                PlaceAppImage(app, archive, staging);
+            else
+                Extract(archive, staging);
 
             var entryPoint = FindEntryPoint(app, staging)
                              ?? throw new InstallerFailedException(
@@ -269,6 +273,13 @@ public sealed class PortableAppInstaller : IAppInstaller, IDisposable
         // Keeps file modes and symbolic links (e.g. inside macOS bundles).
         TarFile.ExtractToDirectory(gzip, destination, overwriteFiles: true);
     }
+
+    /// <summary>
+    /// A single-file AppImage is the app itself: moved (not copied) into the folder under the executable name, so
+    /// <see cref="FindEntryPoint"/>, <see cref="IsRunning"/> and updates treat it like an unpacked archive.
+    /// </summary>
+    private static void PlaceAppImage(ManagedApp app, string appImage, string destination) =>
+        File.Move(appImage, Path.Combine(destination, ExecutableName(app)), overwrite: true);
 
     /// <summary>
     /// The app to start: on macOS an <c>.app</c> bundle if the archive has one, otherwise the executable named like

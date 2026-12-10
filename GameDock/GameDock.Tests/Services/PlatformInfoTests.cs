@@ -57,4 +57,49 @@ public class PlatformInfoTests
 
         Assert.DoesNotMatch(pattern, string.Format(format, PlatformInfo.RuntimeId));
     }
+
+    [Fact]
+    public void AppImageArchitecture_UsesAppImageNames()
+    {
+        var expected = PlatformInfo.RuntimeId.Split('-')[1] switch
+        {
+            "x64" => "x86_64",
+            "arm64" => "aarch64",
+            var other => other
+        };
+
+        Assert.Equal(expected, PlatformInfo.AppImageArchitecture);
+    }
+
+    [Theory]
+    [InlineData("keynova-0.1.0-{0}.AppImage")]
+    [InlineData("keynova-0.1.0-{0}.appimage")]
+    public void AppImagePattern_MatchesAppImagesForThisMachine(string format)
+    {
+        var pattern = PlatformInfo.AppImagePattern("keynova-");
+
+        Assert.Matches(pattern, string.Format(format, PlatformInfo.AppImageArchitecture));
+    }
+
+    [Theory]
+    [InlineData("keynova-0.1.0-{0}.AppImage.zsync")] // update sidecar
+    [InlineData("keynova-0.1.0-{0}.tar.gz")]         // not an AppImage
+    [InlineData("other-0.1.0-{0}.AppImage")]         // other app
+    [InlineData("keynova-0.1.0-riscv64.AppImage")]   // other machine
+    public void AppImagePattern_RejectsOtherFiles(string format)
+    {
+        var pattern = PlatformInfo.AppImagePattern("keynova-");
+
+        Assert.DoesNotMatch(pattern, string.Format(format, PlatformInfo.AppImageArchitecture));
+    }
+
+    [Theory]
+    [InlineData("/tmp/keynova-0.1.0-x86_64.AppImage", true)]
+    [InlineData("keynova-0.1.0-aarch64.appimage", true)]
+    [InlineData("keynova-0.1.0-linux-x64.tar.gz", false)]
+    [InlineData("keynova-0.1.0-x86_64.AppImage.zsync", false)]
+    public void IsAppImage_ChecksTheExtension(string fileName, bool expected)
+    {
+        Assert.Equal(expected, PlatformInfo.IsAppImage(fileName));
+    }
 }

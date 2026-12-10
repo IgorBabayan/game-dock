@@ -8,7 +8,7 @@ namespace GameDock.Services.GitHub;
 /// <param name="PublishedAt">When the release was published.</param>
 /// <param name="PageUrl">Web page of the release.</param>
 /// <param name="Installer">
-/// Installer for this platform (Windows installer, or Linux / macOS archive), or <c>null</c> if the release has none.
+/// Installer for this platform (Windows installer, Linux / macOS archive or Linux AppImage), or <c>null</c> if the release has none.
 /// </param>
 public sealed record ReleaseInfo(
     Version Version,

@@ -7,7 +7,8 @@ namespace GameDock.Services.Catalog;
 /// Applications managed by App Launcher. AppIds and installer names must match the Inno Setup scripts
 /// (<c>installer/*.iss</c>) and release workflows of each repository.
 /// On Linux and macOS the apps are installed from portable archives named
-/// <c>&lt;prefix&gt;&lt;version&gt;-&lt;rid&gt;.tar.gz</c> / <c>.zip</c> (see <see cref="PlatformInfo.PortableArchivePattern"/>).
+/// <c>&lt;prefix&gt;&lt;version&gt;-&lt;rid&gt;.tar.gz</c> / <c>.zip</c> (see <see cref="PlatformInfo.PortableArchivePattern"/>),
+/// or on Linux from AppImages (see <see cref="PlatformInfo.AppImagePattern"/>).
 /// </summary>
 public static partial class AppCatalog
 {
@@ -119,6 +120,23 @@ public static partial class AppCatalog
             ExeName = "ExileLens.exe",
             // ExileLens-1.2.3-win-x64-setup.exe
             InstallerAssetPattern = Installer(ExileLensInstaller, "ExileLens-")
+        },
+        new ManagedApp
+        {
+            Id = "keynova",
+            Name = "Keynova",
+            NameAccent = "Key",
+            NameRest = "nova",
+            Tagline = "Keyboard-first app launcher",
+            Description = "Fuzzy-search applications, commands and files from a global shortcut, with themes and extensions.",
+            AccentColor = "#7C8CF8",
+            IconUri = "avares://GameDock/Assets/Apps/keynova.png",
+            Owner = Owner,
+            Repository = "keynova",
+            InnoAppId = "{E20243ED-DBD1-4F67-AE5B-AF2B2456D67A}",
+            ExeName = "keynova.exe",
+            // keynova-0.1.0-win-x64-setup.exe; Linux: keynova-0.1.0-x86_64.AppImage (no portable archive is published)
+            InstallerAssetPattern = InstallerOrAppImage(KeynovaInstaller, "keynova-")
         }
     ];
 
@@ -127,6 +145,15 @@ public static partial class AppCatalog
         OperatingSystem.IsWindows()
             ? windowsInstaller()
             : PlatformInfo.PortableArchivePattern(portableArchivePrefix);
+
+    /// <summary>
+    /// Windows: the Inno Setup installer; Linux: the AppImage for this machine; macOS: the portable archive
+    /// (for apps that publish AppImages instead of Linux archives).
+    /// </summary>
+    private static Regex InstallerOrAppImage(Func<Regex> windowsInstaller, string fileNamePrefix) =>
+        OperatingSystem.IsWindows() ? windowsInstaller()
+        : OperatingSystem.IsLinux() ? PlatformInfo.AppImagePattern(fileNamePrefix)
+        : PlatformInfo.PortableArchivePattern(fileNamePrefix);
 
     [GeneratedRegex(@"^ED\.Assistant-.*win-x64-setup\.exe$", PatternOptions)]
     private static partial Regex EdAssistantInstaller();
@@ -145,4 +172,7 @@ public static partial class AppCatalog
 
     [GeneratedRegex(@"^ExileLens-.*win-x64-setup\.exe$", PatternOptions)]
     private static partial Regex ExileLensInstaller();
+
+    [GeneratedRegex(@"^keynova-.*-win-x64-setup\.exe$", PatternOptions)]
+    private static partial Regex KeynovaInstaller();
 }

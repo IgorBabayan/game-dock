@@ -74,6 +74,10 @@ public class AppCatalogTests
         yield return ("scroll-keepers", windows ? "ScrollKeeper-Setup-0.1.12.exe" : $"ScrollKeeper-0.1.12-{rid}.tgz");
         yield return ("navigator", windows ? "Navigator-1.0.3-win-x64-setup.exe" : $"Navigator-1.0.3-{rid}.tar.gz");
         yield return ("exile-lens", windows ? "ExileLens-1.2.3-win-x64-setup.exe" : $"ExileLens-1.2.3-{rid}.zip");
+        // Keynova publishes AppImages for Linux; macOS gets a portable archive once one is published (only .dmg so far).
+        yield return ("keynova", windows ? "keynova-0.1.0-win-x64-setup.exe"
+            : OperatingSystem.IsLinux() ? $"keynova-0.1.0-{PlatformInfo.AppImageArchitecture}.AppImage"
+            : $"keynova-0.1.0-{rid}.zip");
     }
 
     public static TheoryData<string, string> InstallerNames()
@@ -107,6 +111,33 @@ public class AppCatalogTests
         foreach (var app in AppCatalog.All)
         foreach (var (id, asset) in PublishedAssets().Where(a => a.Id != app.Id))
             Assert.False(app.InstallerAssetPattern.IsMatch(asset), $"{app.Id} matches the asset of {id}: {asset}");
+    }
+
+    [Fact]
+    public void Keynova_IsInTheCatalog()
+    {
+        var app = Assert.Single(AppCatalog.All, a => a.Id == "keynova");
+
+        Assert.Equal("Keynova", app.Name);
+        Assert.Equal("https://github.com/IgorBabayan/keynova", app.RepositoryUrl.AbsoluteUri);
+        // Must match the AppId of Keynova's Inno Setup script (tools/Keynova.Packaging/WindowsPackaging.cs).
+        Assert.Equal("{E20243ED-DBD1-4F67-AE5B-AF2B2456D67A}", app.InnoAppId);
+        Assert.Equal("keynova.exe", app.ExeName);
+    }
+
+    [Theory]
+    [InlineData("keynova-0.1.0-win-x64.zip")]         // Windows portable zip: the installer is used instead
+    [InlineData("keynova-0.1.0-win-arm64-setup.exe")] // other Windows architecture
+    [InlineData("keynova_0.1.0_amd64.deb")]
+    [InlineData("keynova-0.1.0-1.x86_64.rpm")]
+    [InlineData("keynova-0.1.0-macos-arm64.dmg")]
+    [InlineData("keynova-0.1.0-x86_64.AppImage.zsync")]
+    [InlineData("SHA256SUMS.txt")]
+    public void Keynova_IgnoresItsOtherReleaseFiles(string assetName)
+    {
+        var app = Assert.Single(AppCatalog.All, a => a.Id == "keynova");
+
+        Assert.DoesNotMatch(app.InstallerAssetPattern, assetName);
     }
 
     [Fact]
