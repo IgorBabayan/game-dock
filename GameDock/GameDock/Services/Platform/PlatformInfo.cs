@@ -65,6 +65,15 @@ public static class PlatformInfo
         $@"^{Regex.Escape(fileNamePrefix)}.*-{Regex.Escape(AppImageArchitecture)}\.AppImage$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    /// <summary>
+    /// Matches any Linux build for this machine: a portable archive (see <see cref="PortableArchivePattern"/>)
+    /// or a single-file AppImage (see <see cref="AppImagePattern"/>), e.g. <c>ED.Assistant-1.0.86-linux-x64.tar.gz</c>
+    /// or <c>ED.Assistant-1.0.86-x86_64.AppImage</c>. One combined pattern, so the release assets are scanned once.
+    /// </summary>
+    public static Regex LinuxBuildPattern(string fileNamePrefix) => new(
+        $@"^{Regex.Escape(fileNamePrefix)}.*-({Regex.Escape(RuntimeId)}\.(tar\.gz|tgz|zip)|{Regex.Escape(AppImageArchitecture)}\.AppImage)$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     /// <summary>An AppImage is installed as is (copied and made executable), not unpacked.</summary>
     public static bool IsAppImage(string fileName) =>
         fileName.EndsWith(".AppImage", StringComparison.OrdinalIgnoreCase);

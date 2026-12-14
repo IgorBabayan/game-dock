@@ -140,6 +140,40 @@ public class AppCatalogTests
         Assert.DoesNotMatch(app.InstallerAssetPattern, assetName);
     }
 
+    /// <summary>Every app accepts an AppImage on Linux, not only apps that publish nothing else (e.g. ED Assistant 1.0.86).</summary>
+    public static TheoryData<string, string> AppImageNames()
+    {
+        var arch = PlatformInfo.AppImageArchitecture;
+        return new TheoryData<string, string>
+        {
+            { "ed-assistant", $"ED.Assistant-1.0.86-{arch}.AppImage" },
+            { "gd-save-editor", $"GD.SaveEditor-0.1.12-{arch}.AppImage" },
+            { "le-save-editor", $"LE.SaveEditor-0.1.7-{arch}.AppImage" },
+            { "scroll-keepers", $"ScrollKeeper-0.1.12-{arch}.AppImage" },
+            { "navigator", $"Navigator-1.0.3-{arch}.AppImage" },
+            { "exile-lens", $"ExileLens-1.2.3-{arch}.AppImage" },
+            { "keynova", $"keynova-0.1.0-{arch}.AppImage" }
+        };
+    }
+
+    [Theory]
+    [MemberData(nameof(AppImageNames))]
+    public void InstallerAssetPattern_AcceptsAppImagesOnLinuxOnly(string id, string assetName)
+    {
+        var app = Assert.Single(AppCatalog.All, a => a.Id == id);
+
+        Assert.Equal(OperatingSystem.IsLinux(), app.InstallerAssetPattern.IsMatch(assetName));
+        Assert.DoesNotMatch(app.InstallerAssetPattern, assetName + ".sig");
+    }
+
+    [Fact]
+    public void AppImageNames_CoverTheWholeCatalog()
+    {
+        Assert.Equal(
+            AppCatalog.All.Select(a => a.Id).Order(),
+            AppImageNames().Select(row => (string)row[0]).Order());
+    }
+
     [Fact]
     public void SrSaveEditor_IsNoLongerInTheCatalog()
     {

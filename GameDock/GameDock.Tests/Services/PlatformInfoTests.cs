@@ -94,6 +94,35 @@ public class PlatformInfoTests
     }
 
     [Theory]
+    [InlineData("ED.Assistant-1.0.86-{0}.tar.gz")]
+    [InlineData("ED.Assistant-1.0.86-{0}.tgz")]
+    [InlineData("ED.Assistant-1.0.86-{0}.zip")]
+    [InlineData("ED.Assistant-1.0.86-{1}.AppImage")]
+    [InlineData("ed.assistant-1.0.86-{1}.appimage")]
+    public void LinuxBuildPattern_MatchesArchivesAndAppImagesForThisMachine(string format)
+    {
+        var pattern = PlatformInfo.LinuxBuildPattern("ED.Assistant-");
+
+        Assert.Matches(pattern, string.Format(format, PlatformInfo.RuntimeId, PlatformInfo.AppImageArchitecture));
+    }
+
+    [Theory]
+    [InlineData("ED.Assistant-1.0.86-{1}.AppImage.sig")]   // signature
+    [InlineData("ED.Assistant-1.0.86-{1}.AppImage.zsync")] // update sidecar
+    [InlineData("ED.Assistant-1.0.86-{0}.tar.gz.sha256")]
+    [InlineData("ED.Assistant-1.0.86-win-x64-setup.exe")]
+    [InlineData("ED.Assistant-1.0.86-riscv64.AppImage")]   // other machine
+    [InlineData("ED.Assistant-1.0.86-linux-riscv64.tar.gz")]
+    [InlineData("Navigator-1.0.3-{1}.AppImage")]           // other app
+    [InlineData("Source code (tar.gz)")]
+    public void LinuxBuildPattern_RejectsOtherFiles(string format)
+    {
+        var pattern = PlatformInfo.LinuxBuildPattern("ED.Assistant-");
+
+        Assert.DoesNotMatch(pattern, string.Format(format, PlatformInfo.RuntimeId, PlatformInfo.AppImageArchitecture));
+    }
+
+    [Theory]
     [InlineData("/tmp/keynova-0.1.0-x86_64.AppImage", true)]
     [InlineData("keynova-0.1.0-aarch64.appimage", true)]
     [InlineData("keynova-0.1.0-linux-x64.tar.gz", false)]
