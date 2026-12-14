@@ -7,7 +7,8 @@ public interface IGitHubReleaseClient
 {
     /// <summary>
     /// Returns the release marked "Latest" (drafts and pre-releases are ignored), or <c>null</c> when the
-    /// repository has no published release yet.
+    /// repository has no published release yet. Its tag is read without the GitHub API; the API is asked only for a
+    /// tag not seen before.
     /// </summary>
     /// <param name="installerPattern">Selects the installer for this platform among the release assets.</param>
     /// <exception cref="GitHubRateLimitException">The anonymous rate limit is used up.</exception>

@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
@@ -9,10 +8,15 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using GameDock.Services.Platform;
 
 namespace GameDock.Services.GitHub;
 
-/// <summary>Anonymous client for <c>api.github.com/repos/{owner}/{repo}/releases/latest</c>.</summary>
+/// <summary>
+/// Anonymous client for GitHub Releases. The latest tag comes from the <c>github.com/{owner}/{repo}/releases/latest</c>
+/// redirect, which is not limited to 60 anonymous API requests an hour; the release itself is read from
+/// <c>api.github.com</c> only when its tag is new (and kept on disk, so restarts don't read it again).
+/// </summary>
 public sealed class GitHubReleaseClient : IGitHubReleaseClient, IDisposable
 {
     /// <summary>Pauses between download attempts; one more attempt than there are delays.</summary>
@@ -45,25 +49,40 @@ public sealed class GitHubReleaseClient : IGitHubReleaseClient, IDisposable
     private readonly TimeSpan[] _downloadRetryDelays;
 
     /// <summary>
-    /// Last answer per release URL with its <c>ETag</c>. Repeated checks send <c>If-None-Match</c>: GitHub then answers
-    /// <c>304 Not Modified</c> without a body, which is not counted against the anonymous rate limit (60 requests an
-    /// hour) and skips downloading and parsing the release JSON.
+    /// Assets are usually uploaded to a release for a while after it is published. Until then a cached answer for the
+    /// same tag is revalidated (with <c>If-None-Match</c>, a <c>304</c> is not counted against the rate limit) instead
+    /// of trusted, so a release first seen half-uploaded still gets its installer and signature.
     /// </summary>
-    private readonly ConcurrentDictionary<string, CachedRelease> _releaseCache = new(StringComparer.Ordinal);
+    internal static readonly TimeSpan ReleaseSettleTime = TimeSpan.FromHours(1);
+
+    private const string ReleaseTagPathMarker = "/releases/tag/";
+
+    /// <summary>Last answer per repository: the tag it belongs to, its <c>ETag</c> and the parsed release.</summary>
+    private readonly ReleaseCache _releaseCache;
+
+    private readonly Func<DateTimeOffset> _now;
 
     public GitHubReleaseClient()
-        : this(CreateHandler(DecompressionMethods.All), CreateHandler(DecompressionMethods.None), DefaultDownloadRetryDelays)
+        : this(CreateHandler(DecompressionMethods.All), CreateHandler(DecompressionMethods.None), DefaultDownloadRetryDelays,
+            Path.Combine(PlatformInfo.LocalDataFolder, "release-cache.json"))
     {
     }
 
-    /// <summary>Tests: custom transports (no network) and short retry pauses.</summary>
-    internal GitHubReleaseClient(HttpMessageHandler apiHandler, HttpMessageHandler downloadHandler, TimeSpan[] downloadRetryDelays)
+    /// <summary>Tests: custom transports (no network), short retry pauses, optional cache file and clock.</summary>
+    internal GitHubReleaseClient(
+        HttpMessageHandler apiHandler,
+        HttpMessageHandler downloadHandler,
+        TimeSpan[] downloadRetryDelays,
+        string? cacheFile = null,
+        Func<DateTimeOffset>? now = null)
     {
         ArgumentNullException.ThrowIfNull(apiHandler);
         ArgumentNullException.ThrowIfNull(downloadHandler);
         ArgumentNullException.ThrowIfNull(downloadRetryDelays);
 
         _downloadRetryDelays = downloadRetryDelays;
+        _releaseCache = new ReleaseCache(cacheFile);
+        _now = now ?? (() => DateTimeOffset.UtcNow);
 
         var version = Assembly.GetEntryAssembly()?.GetName().Version ?? new Version(0, 0, 0);
         // GitHub rejects API requests without a User-Agent.
@@ -95,20 +114,34 @@ public sealed class GitHubReleaseClient : IGitHubReleaseClient, IDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(repository);
         ArgumentNullException.ThrowIfNull(installerPattern);
 
-        var uri = new Uri($"https://api.github.com/repos/{owner}/{repository}/releases/latest");
-        var cacheKey = uri.AbsoluteUri;
+        var cacheKey = $"{owner}/{repository}";
         var patternKey = PatternKey(installerPattern);
 
-        // The cached answer is only valid for the same installer pattern.
-        _releaseCache.TryGetValue(cacheKey, out var cached);
-        if (cached is not null && cached.PatternKey != patternKey)
+        // github.com answers "which tag is latest" without touching the API quota: one HEAD request per app.
+        var tag = await FindLatestTagAsync(owner, repository, cancellationToken).ConfigureAwait(false);
+        if (tag is null)
+        {
+            // No published release (yet, or any more).
+            _releaseCache.Remove(cacheKey);
+            return null;
+        }
+
+        // The cached answer is only valid for the same tag and installer pattern.
+        var cached = _releaseCache.Get(cacheKey);
+        if (cached is not null && (cached.Tag != tag || cached.PatternKey != patternKey))
             cached = null;
+
+        // Same release as last time (also across restarts): no API request at all.
+        if (cached is not null && IsSettled(cached))
+            return cached.Release;
+
+        var uri = new Uri($"https://api.github.com/repos/{owner}/{repository}/releases/tags/{Uri.EscapeDataString(tag)}");
 
         using var request = new HttpRequestMessage(HttpMethod.Get, uri);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
-        if (cached is not null)
-            request.Headers.IfNoneMatch.Add(cached.ETag);
+        if (cached?.ETag is { } cachedETag && EntityTagHeaderValue.TryParse(cachedETag, out var etagValue))
+            request.Headers.IfNoneMatch.Add(etagValue);
 
         // Stream the body straight into the deserializer instead of buffering it first.
         using var response = await _api
@@ -117,12 +150,15 @@ public sealed class GitHubReleaseClient : IGitHubReleaseClient, IDisposable
 
         // Unchanged since the last check: no body, no parsing, no rate limit used.
         if (response.StatusCode == HttpStatusCode.NotModified && cached is not null)
+        {
+            _releaseCache.Set(cacheKey, cached with { FetchedAt = _now() });
             return cached.Release;
+        }
 
-        // No published release yet.
+        // Deleted between the two requests.
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
-            _releaseCache.TryRemove(cacheKey, out _);
+            _releaseCache.Remove(cacheKey);
             return null;
         }
 
@@ -139,12 +175,59 @@ public sealed class GitHubReleaseClient : IGitHubReleaseClient, IDisposable
 
         var release = ToReleaseInfo(dto, installerPattern);
 
-        if (response.Headers.ETag is { } etag)
-            _releaseCache[cacheKey] = new CachedRelease(etag, patternKey, release);
-        else
-            _releaseCache.TryRemove(cacheKey, out _);
+        _releaseCache.Set(cacheKey, new CachedRelease(
+            tag, patternKey, response.Headers.ETag?.ToString(), dto?.PublishedAt, _now(), release));
 
         return release;
+    }
+
+    /// <summary>
+    /// Published long enough before it was read that its assets were complete: the cached answer is final for its tag.
+    /// </summary>
+    private static bool IsSettled(CachedRelease cached) =>
+        cached.PublishedAt is not { } published || cached.FetchedAt - published >= ReleaseSettleTime;
+
+    /// <summary>
+    /// The tag <c>github.com/{owner}/{repo}/releases/latest</c> redirects to, or <c>null</c> when nothing is published.
+    /// </summary>
+    private async Task<string?> FindLatestTagAsync(string owner, string repository, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Head, $"https://github.com/{owner}/{repository}/releases/latest");
+        // For JSON github.com answers this URL itself instead of redirecting.
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/html"));
+
+        using var response = await _api
+            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            return null;
+
+        if (IsRateLimited(response, out var resetsAt))
+            throw new GitHubRateLimitException(resetsAt);
+
+        if ((int)response.StatusCode is >= 300 and < 400)
+            return ParseReleaseTag(response.Headers.Location);
+
+        response.EnsureSuccessStatusCode();
+
+        // HttpClient followed the redirect: the final URL is the tag page (or /releases when nothing is published).
+        return ParseReleaseTag(response.RequestMessage?.RequestUri);
+    }
+
+    /// <summary><c>https://github.com/o/r/releases/tag/v1.2.3</c> → <c>v1.2.3</c>; anything else → <c>null</c>.</summary>
+    internal static string? ParseReleaseTag(Uri? location)
+    {
+        if (location is null)
+            return null;
+
+        var path = location.IsAbsoluteUri ? location.AbsolutePath : location.OriginalString;
+        var index = path.LastIndexOf(ReleaseTagPathMarker, StringComparison.OrdinalIgnoreCase);
+        if (index < 0)
+            return null;
+
+        var tag = Uri.UnescapeDataString(path[(index + ReleaseTagPathMarker.Length)..].TrimEnd('/'));
+        return tag.Length == 0 || tag.Contains('/') ? null : tag;
     }
 
     private static ReleaseInfo? ToReleaseInfo(ReleaseDto? release, Regex installerPattern)
@@ -164,9 +247,6 @@ public sealed class GitHubReleaseClient : IGitHubReleaseClient, IDisposable
     }
 
     private static string PatternKey(Regex pattern) => $"{(int)pattern.Options}:{pattern}";
-
-    /// <summary>A parsed release (or <c>null</c>: draft, pre-release, unknown tag) and the ETag it was served with.</summary>
-    private sealed record CachedRelease(EntityTagHeaderValue ETag, string PatternKey, ReleaseInfo? Release);
 
     public Task<string> DownloadAsync(
         ReleaseAsset asset,
@@ -589,4 +669,5 @@ internal sealed record AssetDto(
 /// <summary>Compile-time JSON metadata for the GitHub payload (snake_case properties).</summary>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
 [JsonSerializable(typeof(ReleaseDto))]
+[JsonSerializable(typeof(Dictionary<string, CachedRelease>))]
 internal sealed partial class GitHubJsonContext : JsonSerializerContext;

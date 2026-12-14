@@ -30,6 +30,14 @@ public static class PlatformInfo
         "GameDock");
 
     /// <summary>
+    /// Machine-local data App Launcher can rebuild (such as the release cache): <c>%LOCALAPPDATA%\GameDock</c>,
+    /// <c>~/.local/share/GameDock</c> or <c>~/Library/Application Support/GameDock</c>.
+    /// </summary>
+    public static string LocalDataFolder { get; } = Path.Combine(
+        GetFolder(Environment.SpecialFolder.LocalApplicationData),
+        "GameDock");
+
+    /// <summary>
     /// Where portable (archive) builds of the managed apps are unpacked on Linux and macOS:
     /// <c>~/.local/share/GameDock/Apps</c> or <c>~/Library/Application Support/GameDock/Apps</c>.
     /// </summary>

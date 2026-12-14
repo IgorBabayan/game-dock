@@ -5,6 +5,7 @@ using GameDock.Presentation.Services;
 using GameDock.Presentation.Services.Toasts;
 using GameDock.Services.GitHub;
 using GameDock.Services.Notifications;
+using GameDock.Services.Platform;
 using GameDock.Services.Settings;
 using GameDock.Services.Updates;
 
@@ -44,9 +45,10 @@ internal sealed class FakeUpdateService : IUpdateService
     /// <summary>Number of <see cref="LaunchInstaller"/> calls.</summary>
     public int Launches { get; private set; }
 
-    public void OpenReleasePage(ReleaseInfo update)
-    {
-    }
+    /// <summary>Number of <see cref="OpenReleasePage"/> calls.</summary>
+    public int ReleasePageOpens { get; private set; }
+
+    public void OpenReleasePage(ReleaseInfo update) => ReleasePageOpens++;
 
     public Task<ReleaseInfo?> CheckForUpdateAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult(Latest);
@@ -128,4 +130,22 @@ internal sealed class FakeAutoUpdater : IAutoUpdater
     }
 
     public void RaisePropertyChanged(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+}
+
+/// <summary>Records <see cref="CreateAsync"/> calls; optionally fails with <see cref="Error"/>.</summary>
+internal sealed class FakeDesktopEntryService : IDesktopEntryService
+{
+    public const string DesktopFilePath = "/home/test/.local/share/applications/app-launcher.desktop";
+
+    public bool IsSupported { get; init; } = true;
+
+    public Exception? Error { get; init; }
+
+    public int Creates { get; private set; }
+
+    public Task<string> CreateAsync(CancellationToken cancellationToken = default)
+    {
+        Creates++;
+        return Error is null ? Task.FromResult(DesktopFilePath) : Task.FromException<string>(Error);
+    }
 }

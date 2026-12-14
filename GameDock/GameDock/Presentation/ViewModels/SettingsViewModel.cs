@@ -1,22 +1,36 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Diagnostics;
 using GameDock.Presentation.Services;
+using GameDock.Presentation.Services.Toasts;
 using GameDock.Services.GitHub;
+using GameDock.Services.Notifications;
+using GameDock.Services.Platform;
 using GameDock.Services.Settings;
 using GameDock.Services.Updates;
 
 namespace GameDock.Presentation.ViewModels;
 
-/// <summary>Settings dialog: App Launcher's own auto-update.</summary>
+/// <summary>Settings dialog: App Launcher's own auto-update and, on Linux, its application menu entry.</summary>
 public sealed partial class SettingsViewModel : ObservableObject
 {
     private readonly ISettingsService _settingsService;
     private readonly IAutoUpdater _autoUpdater;
+    private readonly IDesktopEntryService _desktopEntryService;
+    private readonly IToastService _toastService;
 
-    public SettingsViewModel(ISettingsService settingsService, IUpdateService updateService, IAutoUpdater autoUpdater)
+    public SettingsViewModel(
+        ISettingsService settingsService,
+        IUpdateService updateService,
+        IAutoUpdater autoUpdater,
+        IDesktopEntryService desktopEntryService,
+        IToastService toastService)
     {
         _settingsService = settingsService;
         _autoUpdater = autoUpdater;
+        _desktopEntryService = desktopEntryService;
+        _toastService = toastService;
+        IsDesktopEntrySupported = desktopEntryService.IsSupported;
 
         var settings = settingsService.Current;
         AutoUpdate = settings.AutoUpdate;
@@ -81,14 +95,40 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private bool CanCheckForUpdates() => !_autoUpdater.IsBusy;
 
-    /// <summary>Enabled once "Check for updates" (or the startup check) found a newer version.</summary>
-    [RelayCommand(CanExecute = nameof(CanDownloadAndUpdate))]
-    private Task DownloadAndUpdateAsync() =>
+    /// <summary>
+    /// "Download and install": enabled once "Check for updates" (or the startup check) found a newer version.
+    /// Downloads it, installs it and restarts into it.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanDownloadAndInstall))]
+    private Task DownloadAndInstallAsync() =>
         // Use the value in the box even if Settings was not saved yet.
         _autoUpdater.DownloadAndInstallAsync(TryGetRestartDelay(out var seconds) ? seconds : null);
 
-    private bool CanDownloadAndUpdate() =>
+    private bool CanDownloadAndInstall() =>
         _autoUpdater.AvailableUpdate is not null && _autoUpdater.CanInstall && !_autoUpdater.IsBusy;
+
+    /// <summary>Linux: the "Create desktop file" section is shown.</summary>
+    public bool IsDesktopEntrySupported { get; }
+
+    /// <summary>Adds App Launcher to the application menu (pointing at this copy) and reports the result.</summary>
+    /// <remarks>AsyncRelayCommand disables the button while it runs, so a double click writes once.</remarks>
+    [RelayCommand(CanExecute = nameof(IsDesktopEntrySupported))]
+    private async Task CreateDesktopFileAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var path = await _desktopEntryService.CreateAsync(cancellationToken);
+            var toast = _toastService.Show("App Launcher was added to the application menu", NotificationSeverity.Success);
+            toast.Details = path;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
+                                       or ArgumentException or PlatformNotSupportedException)
+        {
+            Debug.WriteLine($"Desktop file failed: {ex}");
+            var toast = _toastService.Show("Could not create the desktop file", NotificationSeverity.Error);
+            toast.Details = ex.Message;
+        }
+    }
 
     [RelayCommand(CanExecute = nameof(CanSave))]
     private void Save()
@@ -123,6 +163,6 @@ public sealed partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(HasAvailableUpdate));
         OnPropertyChanged(nameof(IsBusy));
         CheckForUpdatesCommand.NotifyCanExecuteChanged();
-        DownloadAndUpdateCommand.NotifyCanExecuteChanged();
+        DownloadAndInstallCommand.NotifyCanExecuteChanged();
     }
 }
