@@ -92,8 +92,8 @@
                         <StackPanel Margin="0,12,0,0" Orientation="Horizontal">
                             <Button Theme="{StaticResource SecondaryButton}" Content="Check for updates"
                                     Command="{Binding CheckForUpdatesCommand}" />
-                            <Button Margin="8,0,0,0" Theme="{StaticResource PrimaryButton}" Content="Download and update"
-                                    Command="{Binding DownloadAndUpdateCommand}"
+                            <Button Margin="8,0,0,0" Theme="{StaticResource PrimaryButton}" Content="Download and install"
+                                    Command="{Binding DownloadAndInstallCommand}"
                                     IsVisible="{Binding HasAvailableUpdate}" />
                         </StackPanel>
                         <TextBlock Margin="0,10,0,0" FontSize="12" Text="{Binding AvailableUpdateText}"
@@ -104,6 +104,24 @@
                                    IsVisible="{Binding IsNotInstalled}" />
                     </StackPanel>
                 </Border>
+
+                <!-- Linux: application menu entry (.desktop file), like install.sh but from inside the app. -->
+                <StackPanel Margin="0,24,0,0" IsVisible="{Binding IsDesktopEntrySupported}">
+                    <TextBlock Theme="{StaticResource CapsLabel}" Text="LINUX INTEGRATION" Margin="0,0,0,14" />
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right"
+                                Margin="12,0,0,0"
+                                VerticalAlignment="Center"
+                                Theme="{StaticResource SecondaryButton}"
+                                Content="Create desktop file"
+                                Command="{Binding CreateDesktopFileCommand}" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock FontSize="13" Text="Application menu entry" />
+                            <TextBlock Theme="{StaticResource SecondaryText}" TextWrapping="Wrap"
+                                       Text="Adds App Launcher to the application menu. Create it again after moving App Launcher to another folder." />
+                        </StackPanel>
+                    </DockPanel>
+                </StackPanel>
             </StackPanel>
 
             <!-- Buttons -->

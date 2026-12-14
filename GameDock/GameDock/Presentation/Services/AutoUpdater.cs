@@ -22,6 +22,12 @@ public sealed partial class AutoUpdater(
 {
     private static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(15);
 
+    /// <summary>Long enough to reach the toast's button.</summary>
+    private static readonly TimeSpan UpdateAvailableToastDuration = TimeSpan.FromSeconds(15);
+
+    /// <summary>Label of the button that downloads, installs and restarts (toast and Settings).</summary>
+    internal const string DownloadAndInstallText = "Download and install";
+
     [ObservableProperty]
     private bool _isBusy;
 
@@ -76,16 +82,10 @@ public sealed partial class AutoUpdater(
             return AvailableUpdate is not null;
 
         IsBusy = true;
+        ReleaseInfo? update;
         try
         {
-            var update = await CheckCoreAsync();
-
-            if (update is null)
-                toastService.Show("App Launcher is up to date", NotificationSeverity.Success);
-            else
-                toastService.Show($"A new version {VersionHelper.Format(update.Version)} is available");
-
-            return update is not null;
+            update = await CheckCoreAsync();
         }
         catch (Exception ex) when (IsCheckError(ex))
         {
@@ -97,6 +97,15 @@ public sealed partial class AutoUpdater(
         {
             IsBusy = false;
         }
+
+        if (update is null)
+        {
+            toastService.Show("App Launcher is up to date", NotificationSeverity.Success);
+            return false;
+        }
+
+        ShowUpdateAvailable(update, $"A new version {VersionHelper.Format(update.Version)} is available");
+        return true;
     }
 
     public async Task DownloadAndInstallAsync(int? restartDelaySeconds = null)
@@ -174,13 +183,32 @@ public sealed partial class AutoUpdater(
             IsBusy = false;
         }
 
-        if (update is null)
-            return;
+        if (update is not null)
+            ShowUpdateAvailable(update,
+                $"A new version {VersionHelper.Format(update.Version)} of App Launcher is available");
+    }
 
-        var toast = toastService.Show(
-            $"A new version {VersionHelper.Format(update.Version)} of App Launcher is available",
-            duration: TimeSpan.FromSeconds(15));
-        toast.SetAction("Download", () => updateService.OpenReleasePage(update));
+    /// <summary>
+    /// "New version" toast. Copies that can update themselves get "Download and install" (download, install and
+    /// restart, same as Settings); the others (macOS, development builds) can only open the release page.
+    /// </summary>
+    private void ShowUpdateAvailable(ReleaseInfo update, string message)
+    {
+        var toast = toastService.Show(message, duration: UpdateAvailableToastDuration);
+
+        if (updateService.IsInstalled)
+        {
+            toast.SetAction(DownloadAndInstallText, () =>
+            {
+                toastService.Dismiss(toast);
+                // Never throws for update problems (reported with a toast); the button must not wait for it.
+                _ = DownloadAndInstallAsync();
+            });
+        }
+        else if (updateService.CanNotifyOnly)
+        {
+            toast.SetAction("Open release page", () => updateService.OpenReleasePage(update));
+        }
     }
 
     /// <summary>Shows "App Launcher will restart in N seconds" and ticks it down.</summary>
@@ -209,7 +237,7 @@ public sealed partial class AutoUpdater(
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
-            toastService.Show("Restart cancelled. Use \"Download and update\" in Settings to install later.");
+            toastService.Show("Restart cancelled. Use \"Download and install\" in Settings to install later.");
             return false;
         }
         finally

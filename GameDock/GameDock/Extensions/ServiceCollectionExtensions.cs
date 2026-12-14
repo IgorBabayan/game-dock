@@ -4,6 +4,7 @@ using GameDock.Presentation.ViewModels;
 using GameDock.Presentation.Views;
 using GameDock.Services.GitHub;
 using GameDock.Services.Installation;
+using GameDock.Services.Platform;
 using GameDock.Services.Settings;
 using GameDock.Services.Updates;
 
@@ -37,6 +38,12 @@ static class ServiceCollectionExtensions
                 services.AddSingleton<IInstalledAppRegistry, PortableAppRegistry>();
                 services.AddSingleton<IAppInstaller, PortableAppInstaller>();
             }
+
+            // Application menu entry (.desktop file): Linux only.
+            if (OperatingSystem.IsLinux())
+                services.AddSingleton<IDesktopEntryService, LinuxDesktopEntryService>();
+            else
+                services.AddSingleton<IDesktopEntryService, NullDesktopEntryService>();
 
             return services;
         }
