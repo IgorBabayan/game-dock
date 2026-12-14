@@ -7,8 +7,8 @@ namespace GameDock.Services.Catalog;
 /// Applications managed by App Launcher. AppIds and installer names must match the Inno Setup scripts
 /// (<c>installer/*.iss</c>) and release workflows of each repository.
 /// On Linux and macOS the apps are installed from portable archives named
-/// <c>&lt;prefix&gt;&lt;version&gt;-&lt;rid&gt;.tar.gz</c> / <c>.zip</c> (see <see cref="PlatformInfo.PortableArchivePattern"/>),
-/// or on Linux from AppImages (see <see cref="PlatformInfo.AppImagePattern"/>).
+/// <c>&lt;prefix&gt;&lt;version&gt;-&lt;rid&gt;.tar.gz</c> / <c>.zip</c> (see <see cref="PlatformInfo.PortableArchivePattern"/>);
+/// on Linux any app may publish an AppImage instead (see <see cref="PlatformInfo.LinuxBuildPattern"/>).
 /// </summary>
 public static partial class AppCatalog
 {
@@ -33,7 +33,7 @@ public static partial class AppCatalog
             Repository = "ed-assistant",
             InnoAppId = "{7C3E5A1B-9F24-4D8E-B6A2-3F1D0C8E5B47}",
             ExeName = "ED.Assistant.exe",
-            // ED.Assistant-1.0.42-win-x64-setup.exe
+            // ED.Assistant-1.0.42-win-x64-setup.exe; Linux: ED.Assistant-1.0.86-x86_64.AppImage
             InstallerAssetPattern = Installer(EdAssistantInstaller, "ED.Assistant-")
         },
         new ManagedApp
@@ -136,23 +136,17 @@ public static partial class AppCatalog
             InnoAppId = "{E20243ED-DBD1-4F67-AE5B-AF2B2456D67A}",
             ExeName = "keynova.exe",
             // keynova-0.1.0-win-x64-setup.exe; Linux: keynova-0.1.0-x86_64.AppImage (no portable archive is published)
-            InstallerAssetPattern = InstallerOrAppImage(KeynovaInstaller, "keynova-")
+            InstallerAssetPattern = Installer(KeynovaInstaller, "keynova-")
         }
     ];
 
-    /// <summary>Windows: the Inno Setup installer; Linux / macOS: the portable archive for this machine.</summary>
-    private static Regex Installer(Func<Regex> windowsInstaller, string portableArchivePrefix) =>
-        OperatingSystem.IsWindows()
-            ? windowsInstaller()
-            : PlatformInfo.PortableArchivePattern(portableArchivePrefix);
-
     /// <summary>
-    /// Windows: the Inno Setup installer; Linux: the AppImage for this machine; macOS: the portable archive
-    /// (for apps that publish AppImages instead of Linux archives).
+    /// Windows: the Inno Setup installer; Linux: the portable archive or the AppImage for this machine;
+    /// macOS: the portable archive for this machine.
     /// </summary>
-    private static Regex InstallerOrAppImage(Func<Regex> windowsInstaller, string fileNamePrefix) =>
+    private static Regex Installer(Func<Regex> windowsInstaller, string fileNamePrefix) =>
         OperatingSystem.IsWindows() ? windowsInstaller()
-        : OperatingSystem.IsLinux() ? PlatformInfo.AppImagePattern(fileNamePrefix)
+        : OperatingSystem.IsLinux() ? PlatformInfo.LinuxBuildPattern(fileNamePrefix)
         : PlatformInfo.PortableArchivePattern(fileNamePrefix);
 
     [GeneratedRegex(@"^ED\.Assistant-.*win-x64-setup\.exe$", PatternOptions)]
