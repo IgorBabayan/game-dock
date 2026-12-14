@@ -58,6 +58,20 @@ public class LinuxDesktopEntryServiceTests
     }
 
     [Theory]
+    [InlineData("/opt/GameDock/GameDock", "/opt/GameDock")]
+    [InlineData("/a/b\\c/GameDock", "/a/b\\c")]
+    [InlineData("/GameDock", "/")]
+    [InlineData("GameDock", "/")]
+    public void GetPosixDirectory_SplitsOnSlashOnly(string path, string expected)
+    {
+        // Same result on every OS: a backslash is part of a Linux file name, not a separator.
+        Assert.Equal(expected, LinuxDesktopEntryService.GetPosixDirectory(path));
+    }
+
+    [Theory]
+    [InlineData("/xdg/data", "/home/me/", "/xdg/data")]
+    [InlineData(null, "/home/me/", "/home/me/.local/share")]
+    [InlineData("C:\\data", "/home/me", "/home/me/.local/share")]
     [InlineData("/xdg/data", "/home/me", "/xdg/data")]
     [InlineData(null, "/home/me", "/home/me/.local/share")]
     [InlineData("", "/home/me", "/home/me/.local/share")]

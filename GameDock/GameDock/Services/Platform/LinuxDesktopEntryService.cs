@@ -126,7 +126,7 @@ public sealed class LinuxDesktopEntryService : IDesktopEntryService
         if (executablePath.AsSpan().ContainsAny('\n', '\r'))
             throw new ArgumentException("The application path contains a line break.", nameof(executablePath));
 
-        var workingDirectory = Path.GetDirectoryName(executablePath) ?? "/";
+        var workingDirectory = GetPosixDirectory(executablePath);
 
         return new StringBuilder(512)
             .Append("[Desktop Entry]\n")
@@ -177,13 +177,23 @@ public sealed class LinuxDesktopEntryService : IDesktopEntryService
     internal static string EscapeString(string value) => value.Replace(@"\", @"\\", StringComparison.Ordinal);
 
     /// <summary>
+    /// Folder of a Linux path, split on <c>/</c> only. <see cref="Path.GetDirectoryName(string)"/> is not used: it
+    /// follows the OS the code runs on (on Windows it treats <c>\</c> as a separator and rewrites <c>/</c>).
+    /// </summary>
+    internal static string GetPosixDirectory(string path)
+    {
+        var separator = path.TrimEnd('/').LastIndexOf('/');
+        return separator <= 0 ? "/" : path[..separator];
+    }
+
+    /// <summary>
     /// <c>$XDG_DATA_HOME</c> when it is set to an absolute path (relative values are invalid by the XDG spec),
-    /// otherwise <c>~/.local/share</c>.
+    /// otherwise <c>~/.local/share</c>. Linux paths: joined with <c>/</c> whatever OS the code runs on.
     /// </summary>
     internal static string GetDataHome(string? xdgDataHome, string userProfile) =>
-        !string.IsNullOrWhiteSpace(xdgDataHome) && Path.IsPathRooted(xdgDataHome)
+        !string.IsNullOrWhiteSpace(xdgDataHome) && xdgDataHome.StartsWith('/')
             ? xdgDataHome
-            : Path.Combine(userProfile, ".local", "share");
+            : userProfile.TrimEnd('/') + "/.local/share";
 
     /// <summary>
     /// The file the menu entry starts: the AppImage when running from one (<c>$APPIMAGE</c>; the process itself runs
