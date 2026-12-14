@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using GameDock.Services.GitHub;
 using GameDock.Services.Platform;
 using GameDock.Services.Updates;
+using GameDock.Tests.Support;
 
 namespace GameDock.Tests.Services;
 
@@ -30,8 +31,104 @@ public class GitHubUpdateServiceTests
     public void Platform_Flags()
     {
         Assert.Equal(!OperatingSystem.IsWindows(), _service.CanNotifyOnly);
-        // The test host is never an Inno Setup install.
+        // The test host is never an Inno Setup install nor an unpacked release archive.
         Assert.False(_service.IsInstalled);
+    }
+
+    [Fact]
+    public void Linux_ReleaseCopy_InstallsUpdatesItself()
+    {
+        using var temp = new TempDirectory();
+        var app = LinuxReleaseCopy(temp);
+
+        var service = new GitHubUpdateService(_client, () => null, app, updatesInPlace: true);
+
+        Assert.True(service.IsInstalled);
+        Assert.False(service.CanNotifyOnly);
+    }
+
+    [Fact]
+    public void Linux_DevelopmentBuild_OnlyNotifies()
+    {
+        using var temp = new TempDirectory();
+        var app = LinuxReleaseCopy(temp);
+        File.Delete(Path.Combine(app, "install.sh"));
+
+        var service = new GitHubUpdateService(_client, () => null, app, updatesInPlace: true);
+
+        Assert.False(service.IsInstalled);
+        Assert.Equal(!OperatingSystem.IsWindows(), service.CanNotifyOnly);
+    }
+
+    [Fact]
+    public void NotLinux_ReleaseFolder_IsNotUpdatedInPlace()
+    {
+        // macOS (and Windows without the Inno Setup uninstaller): the Linux layout alone does not count.
+        using var temp = new TempDirectory();
+        var service = new GitHubUpdateService(_client, () => null, LinuxReleaseCopy(temp), updatesInPlace: false);
+
+        Assert.False(service.IsInstalled);
+    }
+
+    [Fact]
+    public async Task Linux_Download_UnpacksTheArchiveNextToTheApp()
+    {
+        using var temp = new TempDirectory();
+        var app = LinuxReleaseCopy(temp);
+        _client.DownloadedPath = ReleaseArchive.Create(temp, temp.Combine("GameDock-9.0.0-linux-x64.tar.gz"),
+            new Dictionary<string, string> { ["GameDock"] = "new", ["install.sh"] = "new" });
+        var service = new GitHubUpdateService(_client, () => null, app, updatesInPlace: true);
+
+        var staged = await service.DownloadAsync(Release(new Version(9, 0, 0), Installer), null);
+
+        Assert.Equal(Path.Combine(app, ".update", "GameDock"), staged);
+        Assert.Equal("new", File.ReadAllText(Path.Combine(staged, "GameDock")));
+        Assert.Equal("old", File.ReadAllText(Path.Combine(app, "GameDock")));
+    }
+
+    [Fact]
+    public async Task Linux_LaunchInstaller_SwapsInTheUpdateAndStartsItAfterUpdate()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+
+        using var temp = new TempDirectory();
+        var app = LinuxReleaseCopy(temp);
+        _client.DownloadedPath = ReleaseArchive.Create(temp, temp.Combine("GameDock-9.0.0-linux-x64.tar.gz"),
+            new Dictionary<string, string> { ["GameDock"] = ReleaseArchive.RecordingExecutable, ["install.sh"] = "new" });
+        var service = new GitHubUpdateService(_client, () => null, app, updatesInPlace: true);
+        var staged = await service.DownloadAsync(Release(new Version(9, 0, 0), Installer), null);
+
+        service.LaunchInstaller(staged);
+
+        Assert.Equal("new", File.ReadAllText(Path.Combine(app, "install.sh")));
+        Assert.False(Directory.Exists(Path.Combine(app, ".update")));
+
+        // The new copy must wait for this one's single-instance lock, not just activate it.
+        var started = Path.Combine(app, "started");
+        for (var i = 0; i < 100 && !File.Exists(started); i++)
+            await Task.Delay(50);
+        Assert.Equal(global::GameDock.Program.AfterUpdateArgument, File.ReadAllText(started));
+    }
+
+    [Fact]
+    public void Linux_CleanupDownloads_RemovesAStagedUpdate()
+    {
+        using var temp = new TempDirectory();
+        var app = LinuxReleaseCopy(temp);
+        Directory.CreateDirectory(Path.Combine(app, ".update", "GameDock"));
+        var service = new GitHubUpdateService(_client, () => null, app, updatesInPlace: true);
+
+        service.CleanupDownloads();
+
+        Assert.False(Directory.Exists(Path.Combine(app, ".update")));
+    }
+
+    private static string LinuxReleaseCopy(TempDirectory temp)
+    {
+        var app = temp.Combine("GameDock");
+        ReleaseArchive.WriteFiles(app, new Dictionary<string, string> { ["GameDock"] = "old", ["install.sh"] = "old" });
+        return app;
     }
 
     [Fact]
@@ -220,6 +317,7 @@ public class GitHubUpdateServiceTests
     {
         Assert.Throws<ArgumentNullException>(() => new GitHubUpdateService(null!, () => null));
         Assert.Throws<ArgumentNullException>(() => new GitHubUpdateService(_client, null!));
+        Assert.ThrowsAny<ArgumentException>(() => new GitHubUpdateService(_client, () => null, " ", true));
     }
 
     [Fact]
@@ -266,6 +364,7 @@ public class GitHubUpdateServiceTests
         public ReleaseAsset? DownloadedAsset { get; private set; }
         public string? DownloadFolder { get; private set; }
         public ISignatureVerifier? SignatureVerifier { get; private set; }
+        public string DownloadedPath { get; set; } = "downloaded";
 
         public Task<ReleaseInfo?> GetLatestReleaseAsync(
             string owner, string repository, Regex installerPattern, CancellationToken cancellationToken = default)
@@ -282,7 +381,7 @@ public class GitHubUpdateServiceTests
             CancellationToken cancellationToken = default)
         {
             (DownloadedAsset, DownloadFolder, SignatureVerifier) = (asset, folder, signatureVerifier);
-            return Task.FromResult("downloaded");
+            return Task.FromResult(DownloadedPath);
         }
     }
 

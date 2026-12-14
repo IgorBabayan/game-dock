@@ -63,10 +63,16 @@ public sealed partial class SettingsViewModel : ObservableObject
     public bool IsNotInstalled { get; }
 
     /// <summary>Why this copy cannot update itself (shown when <see cref="IsNotInstalled"/>).</summary>
-    public string NotInstalledText { get; } = OperatingSystem.IsWindows()
-        ? "This copy was not installed with the installer, so it cannot update itself."
-        : "Automatic installation of updates is available on Windows. On this system App Launcher tells you about " +
-          "new versions; download them from GitHub Releases.";
+    public string NotInstalledText { get; } = GetNotInstalledText();
+
+    internal static string GetNotInstalledText() =>
+        OperatingSystem.IsWindows()
+            ? "This copy was not installed with the installer, so it cannot update itself."
+            : OperatingSystem.IsLinux()
+                ? "This copy was not unpacked from a release archive, so it cannot update itself. " +
+                  "Download App Launcher from GitHub Releases."
+                : "Automatic installation of updates is available on Windows and Linux. On this system App Launcher " +
+                  "tells you about new versions; download them from GitHub Releases.";
 
     public bool IsBusy => _autoUpdater.IsBusy;
 

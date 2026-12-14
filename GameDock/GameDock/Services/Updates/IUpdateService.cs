@@ -9,13 +9,14 @@ public interface IUpdateService
     Version CurrentVersion { get; }
 
     /// <summary>
-    /// True when the app runs from an installed copy (the Inno Setup uninstaller sits next to the exe).
-    /// Updates are never applied to development builds or unpacked copies.
+    /// True when the app can update itself: on Windows a copy installed with Inno Setup (the uninstaller sits next to
+    /// the exe), on Linux a copy unpacked from a release archive (<c>install.sh</c> sits next to the executable).
+    /// Updates are never applied to development builds.
     /// </summary>
     bool IsInstalled { get; }
 
     /// <summary>
-    /// True where updates cannot be installed automatically (Linux / macOS portable builds): a newer release is
+    /// True where updates cannot be installed automatically (macOS, Linux development builds): a newer release is
     /// only announced, with a link to its download page.
     /// </summary>
     bool CanNotifyOnly { get; }
@@ -28,14 +29,15 @@ public interface IUpdateService
 
     /// <summary>
     /// Downloads and verifies the installer (size, SHA-256 and, in builds with the update public key, its signature),
-    /// returning the local file path.
+    /// returning the local file path. On Linux the archive is also unpacked and the staged folder is returned.
     /// </summary>
     /// <exception cref="InvalidDataException">The release has no installer, or it failed a check.</exception>
     Task<string> DownloadAsync(ReleaseInfo update, IProgress<DownloadProgress>? progress, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Starts the installer silently. The installer closes this app, installs the update and starts the app again,
-    /// so the caller must shut the application down right after this returns.
+    /// so the caller must shut the application down right after this returns. On Linux the staged files are swapped in
+    /// and the new version is started (it waits for this copy to exit).
     /// </summary>
     /// <param name="installerPath">Installer returned by <see cref="DownloadAsync"/>.</param>
     void LaunchInstaller(string installerPath);

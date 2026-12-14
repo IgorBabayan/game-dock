@@ -15,7 +15,10 @@ public interface IAutoUpdater : INotifyPropertyChanged
     /// <summary>Newer release found by the last check, or <c>null</c>.</summary>
     ReleaseInfo? AvailableUpdate { get; }
 
-    /// <summary>Updates can only be installed over a copy that was installed with the installer.</summary>
+    /// <summary>
+    /// Updates can only be installed over a copy that can replace itself: installed with the installer (Windows) or
+    /// unpacked from a release archive (Linux).
+    /// </summary>
     bool CanInstall { get; }
 
     /// <summary>
