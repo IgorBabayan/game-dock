@@ -33,6 +33,7 @@ public class GitHubReleaseClientTests : IDisposable
         string tag = "v1.2.3",
         bool draft = false,
         bool prerelease = false,
+        string publishedAt = "2026-11-01T10:00:00Z",
         string assets = """
             [
               { "name": "Source.zip", "browser_download_url": "https://example.com/Source.zip", "size": 1, "digest": null },
@@ -44,17 +45,31 @@ public class GitHubReleaseClientTests : IDisposable
           "html_url": "https://github.com/owner/repo/releases/tag/{{tag}}",
           "draft": {{(draft ? "true" : "false")}},
           "prerelease": {{(prerelease ? "true" : "false")}},
-          "published_at": "2026-11-01T10:00:00Z",
+          "published_at": "{{publishedAt}}",
           "assets": {{assets}}
         }
         """;
 
     // ===== GetLatestReleaseAsync =====
 
+    private const string LatestUrl = "https://github.com/owner/repo/releases/latest";
+    private const string ApiUrl = "https://api.github.com/repos/owner/repo/releases/tags/v1.2.3";
+
+    /// <summary>github.com/owner/repo/releases/latest → .../releases/tag/<paramref name="tag"/>.</summary>
+    private static Func<HttpRequestMessage, HttpResponseMessage> Redirect(string tag = "v1.2.3") => request =>
+        new HttpResponseMessage(HttpStatusCode.Found)
+        {
+            // "/owner/repo/releases/latest" → "/owner/repo/releases/tag/<tag>"
+            Headers = { Location = new Uri(request.RequestUri!, $"{string.Concat(request.RequestUri!.Segments[..3])}releases/tag/{tag}") }
+        };
+
+    /// <summary>The redirect, then the release from the API.</summary>
+    private void Publish(string json, string tag = "v1.2.3") => _api.Enqueue(Redirect(tag)).Enqueue(HttpStatusCode.OK, json);
+
     [Fact]
     public async Task GetLatestRelease_ParsesReleaseAndSelectsInstaller()
     {
-        _api.Enqueue(HttpStatusCode.OK, ReleaseJson());
+        Publish(ReleaseJson());
 
         var release = await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern);
 
@@ -72,24 +87,48 @@ public class GitHubReleaseClientTests : IDisposable
     }
 
     [Fact]
-    public async Task GetLatestRelease_SendsGitHubApiHeaders()
+    public async Task GetLatestRelease_ReadsTheTagFromTheRedirect_ThenThatReleaseFromTheApi()
     {
-        _api.Enqueue(HttpStatusCode.OK, ReleaseJson());
+        Publish(ReleaseJson());
 
         await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern);
 
-        var request = Assert.Single(_api.Requests);
+        Assert.Equal(2, _api.Requests.Count);
+        var probe = _api.Requests[0];
+        Assert.Equal(HttpMethod.Head, probe.Method);
+        Assert.Equal(LatestUrl, probe.RequestUri?.AbsoluteUri);
+        // For JSON github.com answers /releases/latest itself instead of redirecting to the tag.
+        Assert.Contains(probe.Headers.Accept, h => h.MediaType == "text/html");
+
+        var request = _api.Requests[1];
         Assert.Equal(HttpMethod.Get, request.Method);
-        Assert.Equal("https://api.github.com/repos/owner/repo/releases/latest", request.RequestUri?.AbsoluteUri);
+        Assert.Equal(ApiUrl, request.RequestUri?.AbsoluteUri);
         Assert.Contains(request.Headers.Accept, h => h.MediaType == "application/vnd.github+json");
         Assert.True(request.Headers.Contains("X-GitHub-Api-Version"));
         Assert.Contains(request.Headers.UserAgent, p => p.Product?.Name == "GameDock");
     }
 
     [Fact]
+    public async Task GetLatestRelease_FollowedRedirect_TagIsReadFromTheFinalUrl()
+    {
+        _api.Enqueue(request =>
+        {
+            // What HttpClient does on its own: the final response carries the redirected request.
+            request.RequestUri = new Uri("https://github.com/owner/repo/releases/tag/v1.2.3");
+            return new HttpResponseMessage(HttpStatusCode.OK) { RequestMessage = request };
+        });
+        _api.Enqueue(HttpStatusCode.OK, ReleaseJson());
+
+        var release = await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern);
+
+        Assert.Equal("v1.2.3", release?.TagName);
+        Assert.Equal(ApiUrl, _api.Requests[1].RequestUri?.AbsoluteUri);
+    }
+
+    [Fact]
     public async Task GetLatestRelease_NoMatchingAsset_ReturnsReleaseWithoutInstaller()
     {
-        _api.Enqueue(HttpStatusCode.OK, ReleaseJson(assets: """
+        Publish(ReleaseJson(assets: """
             [ { "name": "App-1.2.3-linux-x64.tar.gz", "browser_download_url": "https://example.com/a.tar.gz", "size": 5 } ]
             """));
 
@@ -102,15 +141,15 @@ public class GitHubReleaseClientTests : IDisposable
     [Fact]
     public async Task GetLatestRelease_AssetWithoutDigestOrValidUrl_IsHandled()
     {
-        _api.Enqueue(HttpStatusCode.OK, ReleaseJson(assets: """
+        Publish(ReleaseJson(assets: """
             [ { "name": "App-Setup-1.exe", "browser_download_url": "https://example.com/App-Setup-1.exe", "size": 5, "digest": "md5:123" } ]
             """));
-        _api.Enqueue(HttpStatusCode.OK, ReleaseJson(assets: """
+        Publish(ReleaseJson(assets: """
             [ { "name": "App-Setup-1.exe", "browser_download_url": "not a url", "size": 5 } ]
             """));
 
         var withoutSha = await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern);
-        var badUrl = await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern);
+        var badUrl = await _client.GetLatestReleaseAsync("owner", "other-repo", InstallerPattern);
 
         Assert.Null(withoutSha?.Installer?.Sha256);
         Assert.NotNull(withoutSha?.Installer);
@@ -123,6 +162,25 @@ public class GitHubReleaseClientTests : IDisposable
         _api.Enqueue(HttpStatusCode.NotFound);
 
         Assert.Null(await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern));
+        Assert.Single(_api.Requests);
+    }
+
+    [Fact]
+    public async Task GetLatestRelease_NothingPublished_RedirectsToReleases_ReturnsNullWithoutApiRequest()
+    {
+        _api.Enqueue(_ => new HttpResponseMessage(HttpStatusCode.Found)
+            { Headers = { Location = new Uri("https://github.com/owner/repo/releases") } });
+
+        Assert.Null(await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern));
+        Assert.Single(_api.Requests);
+    }
+
+    [Fact]
+    public async Task GetLatestRelease_ReleaseDeletedBetweenTheRequests_ReturnsNull()
+    {
+        _api.Enqueue(Redirect()).Enqueue(HttpStatusCode.NotFound);
+
+        Assert.Null(await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern));
     }
 
     [Theory]
@@ -131,7 +189,7 @@ public class GitHubReleaseClientTests : IDisposable
     [InlineData("nightly", false, false)]
     public async Task GetLatestRelease_DraftPrereleaseOrInvalidTag_ReturnsNull(string tag, bool draft, bool prerelease)
     {
-        _api.Enqueue(HttpStatusCode.OK, ReleaseJson(tag, draft, prerelease));
+        Publish(ReleaseJson(tag, draft, prerelease), tag);
 
         Assert.Null(await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern));
     }
@@ -140,7 +198,7 @@ public class GitHubReleaseClientTests : IDisposable
     public async Task GetLatestRelease_RateLimited_ThrowsWithResetTime()
     {
         var reset = DateTimeOffset.UtcNow.AddMinutes(20);
-        _api.Enqueue(_ =>
+        _api.Enqueue(Redirect()).Enqueue(_ =>
         {
             var response = new HttpResponseMessage(HttpStatusCode.Forbidden);
             response.Headers.Add("x-ratelimit-remaining", "0");
@@ -157,7 +215,7 @@ public class GitHubReleaseClientTests : IDisposable
     [Fact]
     public async Task GetLatestRelease_TooManyRequests_ThrowsRateLimit()
     {
-        _api.Enqueue(HttpStatusCode.TooManyRequests);
+        _api.Enqueue(Redirect()).Enqueue(HttpStatusCode.TooManyRequests);
 
         var ex = await Assert.ThrowsAsync<GitHubRateLimitException>(
             () => _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern));
@@ -165,18 +223,38 @@ public class GitHubReleaseClientTests : IDisposable
         Assert.Null(ex.ResetsAt);
     }
 
+    [Fact]
+    public async Task GetLatestRelease_ProbeTooManyRequests_ThrowsRateLimit()
+    {
+        _api.Enqueue(HttpStatusCode.TooManyRequests);
+
+        await Assert.ThrowsAsync<GitHubRateLimitException>(
+            () => _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern));
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.Forbidden)]
     [InlineData(HttpStatusCode.InternalServerError)]
     public async Task GetLatestRelease_OtherErrors_ThrowHttpRequestException(HttpStatusCode status)
     {
-        _api.Enqueue(status);
+        _api.Enqueue(Redirect()).Enqueue(status);
 
         var ex = await Assert.ThrowsAsync<HttpRequestException>(
             () => _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern));
 
         Assert.IsNotType<GitHubRateLimitException>(ex);
         Assert.Equal(status, ex.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetLatestRelease_ProbeServerError_ThrowsHttpRequestException()
+    {
+        _api.Enqueue(HttpStatusCode.BadGateway);
+
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(
+            () => _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern));
+
+        Assert.Equal(HttpStatusCode.BadGateway, ex.StatusCode);
     }
 
     [Fact]
@@ -198,7 +276,16 @@ public class GitHubReleaseClientTests : IDisposable
             () => _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern, cts.Token));
     }
 
-    // ===== GetLatestReleaseAsync: conditional requests (ETag) =====
+    [Theory]
+    [InlineData("https://github.com/owner/repo/releases/tag/v1.0.87", "v1.0.87")]
+    [InlineData("https://github.com/owner/repo/releases/tag/v1.0.87/", "v1.0.87")]
+    [InlineData("/owner/repo/releases/tag/1.2.3", "1.2.3")]
+    [InlineData("https://github.com/owner/repo/releases", null)]
+    [InlineData("https://github.com/owner/repo/releases/tag/", null)]
+    public void ParseReleaseTag_ReadsTheTagFromTheRedirect(string location, string? expected) =>
+        Assert.Equal(expected, GitHubReleaseClient.ParseReleaseTag(new Uri(location, UriKind.RelativeOrAbsolute)));
+
+    // ===== GetLatestReleaseAsync: cached releases =====
 
     private static Func<HttpRequestMessage, HttpResponseMessage> WithETag(string etag, string body) => _ =>
     {
@@ -210,97 +297,147 @@ public class GitHubReleaseClientTests : IDisposable
     private static HttpResponseMessage NotModified(HttpRequestMessage _) => new(HttpStatusCode.NotModified);
 
     [Fact]
-    public async Task GetLatestRelease_WithETag_RevalidatesAndReusesTheReleaseOn304()
+    public async Task GetLatestRelease_SameTag_ReusesTheReleaseWithoutApiRequest()
     {
-        _api.Enqueue(WithETag("\"v1\"", ReleaseJson()));
-        _api.Enqueue(NotModified);
+        // The 60 requests/hour API is asked once per release, not once per check.
+        Publish(ReleaseJson());
+        _api.Enqueue(Redirect());
 
         var first = await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern);
         var second = await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern);
 
         Assert.NotNull(first);
         Assert.Same(first, second);
-        Assert.Empty(_api.Requests[0].Headers.IfNoneMatch);
-        Assert.Equal("\"v1\"", Assert.Single(_api.Requests[1].Headers.IfNoneMatch).Tag);
+        Assert.Equal(3, _api.Requests.Count);
+        Assert.Equal(HttpMethod.Head, _api.Requests[2].Method);
     }
 
     [Fact]
-    public async Task GetLatestRelease_WithETag_ChangedReleaseReplacesTheCachedOne()
+    public async Task GetLatestRelease_NewTag_ReadsTheNewRelease()
     {
-        _api.Enqueue(WithETag("\"v1\"", ReleaseJson("v1.2.3")));
-        _api.Enqueue(WithETag("\"v2\"", ReleaseJson("v1.2.4")));
-        _api.Enqueue(NotModified);
+        Publish(ReleaseJson("v1.2.3"));
+        Publish(ReleaseJson("v1.2.4"), "v1.2.4");
 
         await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern);
         var changed = await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern);
-        var cached = await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern);
 
         Assert.Equal(new Version(1, 2, 4), changed?.Version);
-        Assert.Same(changed, cached);
-        Assert.Equal("\"v2\"", Assert.Single(_api.Requests[2].Headers.IfNoneMatch).Tag);
+        Assert.Equal("https://api.github.com/repos/owner/repo/releases/tags/v1.2.4", _api.Requests[3].RequestUri?.AbsoluteUri);
     }
 
     [Fact]
-    public async Task GetLatestRelease_WithETag_IgnoredRelease_IsCachedToo()
+    public async Task GetLatestRelease_FreshRelease_IsRevalidatedWithETag_AndReusedOn304()
     {
-        _api.Enqueue(WithETag("\"draft\"", ReleaseJson(draft: true)));
-        _api.Enqueue(NotModified);
+        // Read minutes after publishing: assets may still be uploading, so the same tag is asked again (304 is free).
+        var now = new DateTimeOffset(2026, 12, 14, 12, 0, 0, TimeSpan.Zero);
+        using var client = new GitHubReleaseClient(_api, _downloads, NoDelays, now: () => now);
+        _api.Enqueue(Redirect()).Enqueue(WithETag("\"v1\"", ReleaseJson(publishedAt: "2026-12-14T11:55:00Z")));
+        _api.Enqueue(Redirect()).Enqueue(NotModified);
 
-        Assert.Null(await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern));
-        Assert.Null(await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern));
-        Assert.Single(_api.Requests[1].Headers.IfNoneMatch);
+        var first = await client.GetLatestReleaseAsync("owner", "repo", InstallerPattern);
+        var second = await client.GetLatestReleaseAsync("owner", "repo", InstallerPattern);
+
+        Assert.NotNull(first);
+        Assert.Same(first, second);
+        Assert.Empty(_api.Requests[1].Headers.IfNoneMatch);
+        Assert.Equal("\"v1\"", Assert.Single(_api.Requests[3].Headers.IfNoneMatch).Tag);
     }
 
     [Fact]
-    public async Task GetLatestRelease_WithoutETag_NeverSendsIfNoneMatch()
+    public async Task GetLatestRelease_FreshRelease_PicksUpAssetsUploadedLater()
     {
-        _api.Enqueue(HttpStatusCode.OK, ReleaseJson());
-        _api.Enqueue(HttpStatusCode.OK, ReleaseJson());
+        var now = new DateTimeOffset(2026, 12, 14, 12, 0, 0, TimeSpan.Zero);
+        using var client = new GitHubReleaseClient(_api, _downloads, NoDelays, now: () => now);
+        _api.Enqueue(Redirect()).Enqueue(HttpStatusCode.OK, ReleaseJson(publishedAt: "2026-12-14T11:59:00Z", assets: "[]"));
+        _api.Enqueue(Redirect()).Enqueue(HttpStatusCode.OK, ReleaseJson(publishedAt: "2026-12-14T11:59:00Z"));
 
-        await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern);
-        await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern);
+        Assert.Null((await client.GetLatestReleaseAsync("owner", "repo", InstallerPattern))?.Installer);
+        Assert.NotNull((await client.GetLatestReleaseAsync("owner", "repo", InstallerPattern))?.Installer);
+    }
 
-        Assert.All(_api.Requests, r => Assert.Empty(r.Headers.IfNoneMatch));
+    [Fact]
+    public async Task GetLatestRelease_IgnoredRelease_IsCachedToo()
+    {
+        Publish(ReleaseJson("nightly"), "nightly");
+        _api.Enqueue(Redirect("nightly"));
+
+        Assert.Null(await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern));
+        Assert.Null(await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern));
+        Assert.Equal(3, _api.Requests.Count);
     }
 
     [Fact]
     public async Task GetLatestRelease_CacheIsPerRepositoryAndInstallerPattern()
     {
-        _api.Enqueue(WithETag("\"v1\"", ReleaseJson()));
-        _api.Enqueue(HttpStatusCode.OK, ReleaseJson());
-        _api.Enqueue(HttpStatusCode.OK, ReleaseJson());
+        Publish(ReleaseJson());
+        _api.Enqueue(Redirect()).Enqueue(HttpStatusCode.OK, ReleaseJson());
+        _api.Enqueue(Redirect()).Enqueue(HttpStatusCode.OK, ReleaseJson());
 
         await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern);
         await _client.GetLatestReleaseAsync("owner", "other-repo", InstallerPattern);
         var otherPattern = await _client.GetLatestReleaseAsync("owner", "repo", new Regex(@"^Other-.*\.exe$"));
 
-        Assert.Empty(_api.Requests[1].Headers.IfNoneMatch);
-        Assert.Empty(_api.Requests[2].Headers.IfNoneMatch);
+        Assert.Equal(6, _api.Requests.Count);
         Assert.Null(otherPattern?.Installer);
     }
 
     [Fact]
-    public async Task GetLatestRelease_NotFound_ClearsTheCachedRelease()
+    public async Task GetLatestRelease_NothingPublished_ClearsTheCachedRelease()
     {
-        _api.Enqueue(WithETag("\"v1\"", ReleaseJson()));
+        Publish(ReleaseJson());
         _api.Enqueue(HttpStatusCode.NotFound);
-        _api.Enqueue(HttpStatusCode.OK, ReleaseJson());
+        Publish(ReleaseJson());
 
         await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern);
         Assert.Null(await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern));
-        await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern);
+        Assert.NotNull(await _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern));
 
-        Assert.Single(_api.Requests[1].Headers.IfNoneMatch);
-        Assert.Empty(_api.Requests[2].Headers.IfNoneMatch);
+        Assert.Equal(5, _api.Requests.Count);
     }
 
     [Fact]
     public async Task GetLatestRelease_NotModifiedWithoutCachedRelease_Throws()
     {
-        _api.Enqueue(NotModified);
+        _api.Enqueue(Redirect()).Enqueue(NotModified);
 
         await Assert.ThrowsAsync<HttpRequestException>(
             () => _client.GetLatestReleaseAsync("owner", "repo", InstallerPattern));
+    }
+
+    [Fact]
+    public async Task GetLatestRelease_CacheFile_SurvivesARestart()
+    {
+        var file = Path.Combine(_temp.Path, "cache", "release-cache.json");
+        _api.Enqueue(Redirect()).Enqueue(WithETag("\"v1\"", ReleaseJson(assets: """
+            [
+              { "name": "App-Setup-1.2.3.exe", "browser_download_url": "https://example.com/App-Setup-1.2.3.exe", "size": 1234, "digest": "sha256:ABCDEF" },
+              { "name": "App-Setup-1.2.3.exe.sig", "browser_download_url": "https://example.com/App-Setup-1.2.3.exe.sig", "size": 96 }
+            ]
+            """)));
+
+        ReleaseInfo? first;
+        using (var client = new GitHubReleaseClient(_api, _downloads, NoDelays, file))
+            first = await client.GetLatestReleaseAsync("owner", "repo", InstallerPattern);
+
+        _api.Enqueue(Redirect());
+        using var restarted = new GitHubReleaseClient(_api, _downloads, NoDelays, file);
+        var second = await restarted.GetLatestReleaseAsync("owner", "repo", InstallerPattern);
+
+        Assert.NotNull(first);
+        Assert.Equal(first, second);
+        Assert.Equal(3, _api.Requests.Count); // HEAD + API, then only HEAD after the restart
+    }
+
+    [Fact]
+    public async Task GetLatestRelease_DamagedCacheFile_IsIgnored()
+    {
+        var file = Path.Combine(_temp.Path, "release-cache.json");
+        await File.WriteAllTextAsync(file, "{ not json");
+        using var client = new GitHubReleaseClient(_api, _downloads, NoDelays, file);
+        Publish(ReleaseJson());
+
+        Assert.NotNull(await client.GetLatestReleaseAsync("owner", "repo", InstallerPattern));
+        Assert.Contains("v1.2.3", await File.ReadAllTextAsync(file));
     }
 
     // ===== DownloadAsync =====
@@ -517,7 +654,7 @@ public class GitHubReleaseClientTests : IDisposable
     [Fact]
     public async Task GetLatestRelease_SignedRelease_SetsSignatureUrl()
     {
-        _api.Enqueue(HttpStatusCode.OK, ReleaseJson(assets: """
+        Publish(ReleaseJson(assets: """
             [
               { "name": "App-Setup-1.2.3.exe", "browser_download_url": "https://example.com/App-Setup-1.2.3.exe", "size": 5 },
               { "name": "App-Setup-1.2.3.EXE.SIG", "browser_download_url": "https://example.com/App-Setup-1.2.3.exe.sig", "size": 96 }
@@ -535,7 +672,7 @@ public class GitHubReleaseClientTests : IDisposable
     [InlineData("App-Setup-1.2.3.exe")]     // the installer itself
     public async Task GetLatestRelease_WithoutMatchingSignature_HasNoSignatureUrl(string otherAsset)
     {
-        _api.Enqueue(HttpStatusCode.OK, ReleaseJson(assets: $$"""
+        Publish(ReleaseJson(assets: $$"""
             [
               { "name": "App-Setup-1.2.3.exe", "browser_download_url": "https://example.com/App-Setup-1.2.3.exe", "size": 5 },
               { "name": "{{otherAsset}}", "browser_download_url": "https://example.com/other", "size": 96 }
