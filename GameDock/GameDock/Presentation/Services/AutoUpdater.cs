@@ -37,7 +37,7 @@ public sealed partial class AutoUpdater(
 
         if (!updateService.IsInstalled)
         {
-            // Portable Linux / macOS builds cannot replace themselves: only tell the user about a new release.
+            // macOS and Linux development builds cannot replace themselves: only tell the user about a new release.
             if (updateService.CanNotifyOnly)
                 await NotifyOnStartupAsync();
             return;

@@ -10,8 +10,9 @@ namespace GameDock.Services.Updates;
 /// <summary>
 /// Uses the latest published GitHub Release of <c>IgorBabayan/game-dock</c>
 /// (created by <c>.github/workflows/release-installer.yml</c>) as the update source.
-/// Windows: the Inno Setup installer is downloaded and run silently. Linux / macOS: the portable build for this
-/// machine is only reported (the user downloads it from the release page).
+/// Windows: the Inno Setup installer is downloaded and run silently. Linux: the portable archive for this machine is
+/// downloaded, unpacked next to the running copy and swapped in (see <see cref="PortableSelfUpdate"/>). macOS: the
+/// build for this machine is only reported (the user downloads it from the release page).
 /// Builds that carry the update public key (all CI builds) only accept installers with a valid
 /// <c>&lt;installer&gt;.sig</c> made with the matching private key (<c>UPDATE_SIGNING_KEY</c>).
 /// </summary>
@@ -36,6 +37,9 @@ public sealed partial class GitHubUpdateService : IUpdateService, IDisposable
 
     private readonly IGitHubReleaseClient _releaseClient;
 
+    /// <summary>Folder of the running copy (the one a Linux update replaces).</summary>
+    private readonly string _appDirectory;
+
     /// <summary>Loaded on the first download only: checking for updates never pays for parsing the key.</summary>
     private readonly Lazy<ISignatureVerifier?> _signatureVerifier;
 
@@ -46,24 +50,40 @@ public sealed partial class GitHubUpdateService : IUpdateService, IDisposable
 
     /// <summary>Tests: a custom key (or none).</summary>
     internal GitHubUpdateService(IGitHubReleaseClient releaseClient, Func<ISignatureVerifier?> signatureVerifierFactory)
+        : this(releaseClient, signatureVerifierFactory, AppContext.BaseDirectory, OperatingSystem.IsLinux())
+    {
+    }
+
+    /// <summary>Tests: a custom app folder, and whether it is updated the Linux way.</summary>
+    internal GitHubUpdateService(
+        IGitHubReleaseClient releaseClient,
+        Func<ISignatureVerifier?> signatureVerifierFactory,
+        string appDirectory,
+        bool updatesInPlace)
     {
         ArgumentNullException.ThrowIfNull(releaseClient);
         ArgumentNullException.ThrowIfNull(signatureVerifierFactory);
+        ArgumentException.ThrowIfNullOrWhiteSpace(appDirectory);
 
         _releaseClient = releaseClient;
+        _appDirectory = appDirectory;
         _signatureVerifier = new Lazy<ISignatureVerifier?>(signatureVerifierFactory);
 
         var version = Assembly.GetEntryAssembly()?.GetName().Version ?? new Version(0, 0, 0);
         CurrentVersion = VersionHelper.Normalize(version);
-        IsInstalled = OperatingSystem.IsWindows() &&
-                      File.Exists(Path.Combine(AppContext.BaseDirectory, UninstallerFileName));
+        UpdatesInPlace = updatesInPlace && PortableSelfUpdate.IsUpdatableCopy(appDirectory);
+        IsInstalled = UpdatesInPlace ||
+                      (OperatingSystem.IsWindows() && File.Exists(Path.Combine(appDirectory, UninstallerFileName)));
     }
+
+    /// <summary>A Linux release copy: updates are unpacked and swapped in, not run as an installer.</summary>
+    internal bool UpdatesInPlace { get; }
 
     public Version CurrentVersion { get; }
 
     public bool IsInstalled { get; }
 
-    public bool CanNotifyOnly => !OperatingSystem.IsWindows();
+    public bool CanNotifyOnly => !IsInstalled && !OperatingSystem.IsWindows();
 
     public async Task<ReleaseInfo?> CheckForUpdateAsync(CancellationToken cancellationToken = default)
     {
@@ -74,7 +94,7 @@ public sealed partial class GitHubUpdateService : IUpdateService, IDisposable
         return release is { Installer: not null } && release.Version > CurrentVersion ? release : null;
     }
 
-    public Task<string> DownloadAsync(
+    public async Task<string> DownloadAsync(
         ReleaseInfo update,
         IProgress<DownloadProgress>? progress,
         CancellationToken cancellationToken = default)
@@ -89,12 +109,27 @@ public sealed partial class GitHubUpdateService : IUpdateService, IDisposable
         if (signatureVerifier is null)
             Debug.WriteLine("No update public key is built in: the installer signature is not checked.");
 
-        return _releaseClient.DownloadAsync(installer, DownloadFolder, progress, signatureVerifier, cancellationToken);
+        var downloaded = await _releaseClient
+            .DownloadAsync(installer, DownloadFolder, progress, signatureVerifier, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!UpdatesInPlace)
+            return downloaded;
+
+        // Unpacked off the UI thread now, so the restart after the countdown only renames files.
+        return await Task.Run(() => PortableSelfUpdate.Stage(downloaded, _appDirectory, cancellationToken),
+            cancellationToken).ConfigureAwait(false);
     }
 
     public void LaunchInstaller(string installerPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(installerPath);
+
+        if (UpdatesInPlace)
+        {
+            StartUpdatedCopy(PortableSelfUpdate.Apply(installerPath, _appDirectory));
+            return;
+        }
 
         // Only the start matters (the app exits right after): release the process handle immediately.
         Process.Start(new ProcessStartInfo
@@ -105,6 +140,24 @@ public sealed partial class GitHubUpdateService : IUpdateService, IDisposable
             UseShellExecute = true,
             WorkingDirectory = DownloadFolder
         })?.Dispose();
+    }
+
+    /// <summary>
+    /// Starts the new version, which waits for this copy's single-instance lock (<c>--after-update</c>) instead of
+    /// just activating it.
+    /// </summary>
+    private void StartUpdatedCopy(string executable)
+    {
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = executable,
+            UseShellExecute = false,
+            WorkingDirectory = _appDirectory
+        };
+        startInfo.ArgumentList.Add(Program.AfterUpdateArgument);
+
+        // Only the start matters (the app exits right after): release the process handle immediately.
+        Process.Start(startInfo)?.Dispose();
     }
 
     /// <summary>Command line of the silent update installer.</summary>
@@ -145,6 +198,10 @@ public sealed partial class GitHubUpdateService : IUpdateService, IDisposable
             // A file may still be locked by a finishing installer; it will be removed next time.
             Debug.WriteLine($"Update cleanup failed: {ex.Message}");
         }
+
+        // An update staged before a cancelled restart.
+        if (UpdatesInPlace)
+            PortableSelfUpdate.DeleteStaging(_appDirectory);
     }
 
     /// <summary>Releases the update public key (a native crypto handle), if it was ever loaded.</summary>

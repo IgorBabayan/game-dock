@@ -6,6 +6,19 @@ namespace GameDock.Tests.Presentation;
 
 public class SettingsViewModelTests
 {
+    [Fact]
+    public void NotInstalledText_MatchesWhatThisPlatformCanUpdate()
+    {
+        var text = SettingsViewModel.GetNotInstalledText();
+
+        if (OperatingSystem.IsWindows())
+            Assert.Contains("installer", text);
+        else if (OperatingSystem.IsLinux())
+            Assert.Contains("release archive", text);
+        else
+            Assert.Contains("Windows and Linux", text);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
