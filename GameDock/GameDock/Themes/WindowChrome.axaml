@@ -2,9 +2,8 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!--
-        Title bar buttons. The windows extend their content into the title bar on Windows and macOS
-        (see Presentation/Services/WindowChrome.cs); on Windows Minimize / Maximize / Close are drawn here,
-        macOS keeps its native traffic lights and Linux keeps the window manager's title bar.
+        Title bar buttons. The windows extend their content into the title bar on Windows
+        (see Presentation/Services/WindowChrome.cs) and draw Minimize / Maximize / Close here; Linux keeps the window manager's title bar.
         Content is a PathIcon from Themes/Icons.axaml.
     -->
 

@@ -11,8 +11,7 @@ namespace GameDock.Services.Updates;
 /// Uses the latest published GitHub Release of <c>IgorBabayan/game-dock</c>
 /// (created by <c>.github/workflows/release-installer.yml</c>) as the update source.
 /// Windows: the Inno Setup installer is downloaded and run silently. Linux: the portable archive for this machine is
-/// downloaded, unpacked next to the running copy and swapped in (see <see cref="PortableSelfUpdate"/>). macOS: the
-/// build for this machine is only reported (the user downloads it from the release page).
+/// downloaded, unpacked next to the running copy and swapped in (see <see cref="PortableSelfUpdate"/>).
 /// Builds that carry the update public key (all CI builds) only accept installers with a valid
 /// <c>&lt;installer&gt;.sig</c> made with the matching private key (<c>UPDATE_SIGNING_KEY</c>).
 /// </summary>
@@ -25,8 +24,7 @@ public sealed partial class GitHubUpdateService : IUpdateService, IDisposable
     private const string UninstallerFileName = "unins000.exe";
 
     /// <summary>
-    /// Windows: <c>GameDock-Setup-0.1.12.exe</c>; Linux / macOS: <c>GameDock-0.1.12-linux-x64.tar.gz</c>,
-    /// <c>GameDock-0.1.12-osx-arm64.zip</c>...
+    /// Windows: <c>GameDock-Setup-0.1.12.exe</c>; Linux: <c>GameDock-0.1.12-linux-x64.tar.gz</c>...
     /// </summary>
     private static readonly Regex InstallerPattern = OperatingSystem.IsWindows()
         ? WindowsInstallerPattern()

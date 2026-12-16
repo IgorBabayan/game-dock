@@ -1,4 +1,3 @@
-using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Platform;
@@ -6,40 +5,26 @@ using Avalonia.Platform;
 namespace GameDock.Presentation.Services;
 
 /// <summary>
-/// Custom title bars on every platform:
+/// Title bars per platform:
 /// <list type="bullet">
 /// <item>Windows: the content extends into the title bar and draws its own Minimize / Maximize / Close buttons.</item>
-/// <item>macOS: the content extends into the title bar, the native traffic lights stay at the top left.</item>
 /// <item>Linux: the window manager keeps its own title bar (client-side decorations differ per desktop).</item>
 /// </list>
 /// </summary>
 internal static class WindowChrome
 {
-    /// <summary>Room for the macOS traffic lights at the left of an extended title bar.</summary>
-    private const double MacTrafficLightsWidth = 72;
-
     /// <summary>Whether the windows draw their own caption buttons.</summary>
     public static bool HasCustomCaptionButtons { get; } = OperatingSystem.IsWindows();
 
-    /// <summary>Left padding the title bar content needs so it does not sit under native caption buttons.</summary>
-    public static Thickness TitleBarInset { get; } =
-        OperatingSystem.IsMacOS() ? new Thickness(MacTrafficLightsWidth, 0, 0, 0) : default;
-
-    /// <summary>Extends the content into the title bar where the platform supports it well.</summary>
+    /// <summary>Windows: extends the content into the title bar. Linux: does nothing.</summary>
     public static void Apply(Window window, double titleBarHeight)
     {
-        if (OperatingSystem.IsWindows())
-        {
-            window.ExtendClientAreaToDecorationsHint = true;
-            window.ExtendClientAreaChromeHints = ExtendClientAreaChromeHints.NoChrome;
-            window.ExtendClientAreaTitleBarHeightHint = titleBarHeight;
-        }
-        else if (OperatingSystem.IsMacOS())
-        {
-            window.ExtendClientAreaToDecorationsHint = true;
-            window.ExtendClientAreaChromeHints = ExtendClientAreaChromeHints.PreferSystemChrome;
-            window.ExtendClientAreaTitleBarHeightHint = titleBarHeight;
-        }
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        window.ExtendClientAreaToDecorationsHint = true;
+        window.ExtendClientAreaChromeHints = ExtendClientAreaChromeHints.NoChrome;
+        window.ExtendClientAreaTitleBarHeightHint = titleBarHeight;
     }
 
     /// <summary>

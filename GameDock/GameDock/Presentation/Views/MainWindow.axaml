@@ -368,7 +368,7 @@
                 <!-- logo, drag area, min / max / close -->
                 <Grid ColumnDefinitions="Auto,*,Auto">
 
-                    <StackPanel x:Name="TitleContent" Grid.Column="0" Orientation="Horizontal" Margin="20,0,22,0" VerticalAlignment="Center">
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="20,0,22,0" VerticalAlignment="Center">
                         <Image Width="18" Height="18" Source="/Assets/logo.png"
                                RenderOptions.BitmapInterpolationMode="HighQuality" />
                         <TextBlock Margin="10,0,0,0"

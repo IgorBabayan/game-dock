@@ -1,15 +1,14 @@
-name: Release - Windows, Linux and macOS
+name: Release - Windows and Linux
 
 # Runs every time a pull request is MERGED into the `release` branch.
 # Builds, in parallel:
 #   - Windows: a self-contained win-x64 publish packed with Inno Setup   -> GameDock-Setup-<version>.exe
 #   - Linux:   self-contained linux-x64 / linux-arm64 folders            -> GameDock-<version>-linux-<arch>.tar.gz
-#   - macOS:   self-contained osx-arm64 / osx-x64 "App Launcher.app"     -> GameDock-<version>-osx-<arch>.zip
 # and publishes one GitHub Release (shown in the "Releases" panel of the repo page) with all of them attached.
-# Nothing is built until the unit tests (GameDock.Tests) pass on Windows, Linux and macOS, for merges and
-# manual runs alike.
+# Nothing is built until the unit tests (GameDock.Tests) pass on Windows and Linux, for merges and manual
+# runs alike.
 # The newest run is marked as "Latest", which is also what App Launcher's updater reads via /releases/latest
-# (the installer on Windows, the archive for the machine's runtime on Linux / macOS).
+# (the installer on Windows, the archive for the machine's runtime on Linux).
 # Update signing (repository secrets UPDATE_SIGNING_KEY / UPDATE_PUBLIC_KEY, see packaging/update-signing.sh;
 # the public key is not secret, so it may also be a repository variable UPDATE_PUBLIC_KEY):
 #   - the key pair is validated before anything is built,
@@ -47,7 +46,7 @@ jobs:
       # Platform-specific code paths (installers, folders, asset patterns): every OS must pass.
       fail-fast: true
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
 
     steps:
       - name: Checkout merged commit
@@ -154,7 +153,7 @@ jobs:
 
       # No separate `dotnet restore` + `--no-restore`: a standalone restore doesn't see --self-contained / -c,
       # so the runtime pack ReadyToRun needs is never restored (NETSDK1094). Publish restores with the exact
-      # same properties it builds with, like the Linux and macOS scripts.
+      # same properties it builds with, like the Linux script.
       - name: Publish (self-contained, ReadyToRun)
         run: >
           dotnet publish ${{ env.PROJECT }}
@@ -235,50 +234,8 @@ jobs:
           path: dist/*.tar.gz
           if-no-files-found: error
 
-  build-macos:
-    needs: version
-    runs-on: macos-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        rid: [osx-arm64, osx-x64]
-
-    steps:
-      - name: Checkout merged commit
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.version.outputs.commit }}
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
-
-      # UpdatePublicKeyFile / RequireUpdatePublicKey reach every `dotnet publish` of this job as MSBuild properties.
-      - name: Prepare update public key
-        shell: bash
-        env:
-          UPDATE_PUBLIC_KEY: ${{ secrets.UPDATE_PUBLIC_KEY || vars.UPDATE_PUBLIC_KEY }}
-        run: |
-          key="$RUNNER_TEMP/update-public-key.pem"
-          # Windows (Git Bash): D:\a\_temp\... -> D:/a/_temp/..., understood by both bash tools and MSBuild.
-          if command -v cygpath > /dev/null; then key="$(cygpath -m "$key")"; fi
-          bash packaging/update-signing.sh public-key "$key"
-          echo "UpdatePublicKeyFile=$key" >> "$GITHUB_ENV"
-          echo "RequireUpdatePublicKey=true" >> "$GITHUB_ENV"
-
-      - name: Build app bundle
-        run: bash packaging/build-macos.sh ${{ matrix.rid }} ${{ needs.version.outputs.version }} dist
-
-      - name: Upload workflow artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: GameDock-${{ needs.version.outputs.version }}-${{ matrix.rid }}
-          path: dist/*.zip
-          if-no-files-found: error
-
   release:
-    needs: [version, build-windows, build-linux, build-macos]
+    needs: [version, build-windows, build-linux]
     runs-on: ubuntu-latest
 
     steps:
@@ -319,7 +276,6 @@ jobs:
             |---|---|
             | Windows (x64) | `GameDock-Setup-${{ needs.version.outputs.version }}.exe` |
             | Linux (x64 / arm64) | `GameDock-${{ needs.version.outputs.version }}-linux-<arch>.tar.gz`, unpack and run `GameDock/install.sh` |
-            | macOS (Apple silicon / Intel) | `GameDock-${{ needs.version.outputs.version }}-osx-<arch>.zip`, move `App Launcher.app` to Applications |
 
             Every file has a detached signature `<file>.sig` (base64, SHA-256). App Launcher checks it before installing an update; to check by hand:
             `openssl base64 -d -A -in <file>.sig -out sig.bin && openssl dgst -sha256 -verify update-public.pem -signature sig.bin <file>`

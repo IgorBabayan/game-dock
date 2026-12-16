@@ -39,8 +39,7 @@
                             Command="{Binding CancelCommand}">
                         <PathIcon Width="10" Height="10" Data="{StaticResource Icon.Close}" />
                     </Button>
-                    <TextBlock x:Name="TitleText"
-                               Margin="20,0,0,0"
+                    <TextBlock Margin="20,0,0,0"
                                VerticalAlignment="Center"
                                FontSize="14"
                                FontWeight="SemiBold"

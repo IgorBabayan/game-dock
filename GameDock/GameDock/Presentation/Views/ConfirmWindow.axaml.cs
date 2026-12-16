@@ -14,7 +14,6 @@ public partial class ConfirmWindow : Window
         WindowChrome.Apply(this, titleBarHeight: 40);
         WindowChrome.EnableDrag(this, TitleBar);
         CloseButton.IsVisible = WindowChrome.HasCustomCaptionButtons;
-        TitleText.Margin = TitleText.Margin + WindowChrome.TitleBarInset;
 
         Title = title;
         TitleText.Text = title;

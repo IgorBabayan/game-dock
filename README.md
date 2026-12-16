@@ -6,13 +6,12 @@
 
 ![Windows](https://img.shields.io/badge/Windows-x64-0078D4?logo=windows&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-x64%20%7C%20ARM64-FCC624?logo=linux&logoColor=black)
-![macOS](https://img.shields.io/badge/macOS-Intel%20%7C%20Apple%20Silicon-000000?logo=apple&logoColor=white)
 [![Latest release](https://img.shields.io/github/v/release/IgorBabayan/game-dock)](https://github.com/IgorBabayan/game-dock/releases/latest)
 [![MIT License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 ![Updates](https://img.shields.io/badge/Updates-GitHub%20Releases-181717?logo=github)
 ![UI](https://img.shields.io/badge/UI-Dark%20Mode-222222)
 
-Install, launch, update, and manage your gaming tools on Windows, Linux, and macOS from one place.
+Install, launch, update, and manage your gaming tools on Windows and Linux from one place.
 
 [**Download Game Dock**](https://github.com/IgorBabayan/game-dock/releases/latest) · [Supported applications](#supported-applications) · [Report an issue](https://github.com/IgorBabayan/game-dock/issues)
 
@@ -20,7 +19,7 @@ Install, launch, update, and manage your gaming tools on Windows, Linux, and mac
 
 ## Overview
 
-Game Dock is an open-source gaming companion app launcher and updater for Windows, Linux, and macOS. It brings standalone gaming utilities, game save editors, and addon managers together in a single desktop application.
+Game Dock is an open-source gaming companion app launcher and updater for Windows and Linux. It brings standalone gaming utilities, game save editors, and addon managers together in a single desktop application.
 
 Instead of manually visiting multiple GitHub repositories to download and update your tools, use Game Dock to manage installations, track versions, browse release notes, and launch supported applications through one unified interface powered by GitHub Releases.
 
@@ -42,7 +41,7 @@ Browse installed applications, view their versions and descriptions, search and 
 
 ## Features
 
-- **Cross-platform desktop application** — packages for Windows, Linux, and macOS.
+- **Cross-platform desktop application** — packages for Windows and Linux.
 - **Unified application launcher** — open your gaming utilities directly from Game Dock.
 - **Application installation and management** — install, update, reinstall, and remove supported applications.
 - **GitHub Releases integration** — check for available releases and access their release notes.
@@ -75,8 +74,6 @@ Download the latest version from [GitHub Releases](https://github.com/IgorBabaya
 | Windows | x64 | `GameDock-Setup-<version>.exe` |
 | Linux | x64 | `GameDock-<version>-linux-x64.tar.gz` |
 | Linux | ARM64 | `GameDock-<version>-linux-arm64.tar.gz` |
-| macOS | Apple Silicon (ARM64) | `GameDock-<version>-osx-arm64.zip` |
-| macOS | Intel (x64) | `GameDock-<version>-osx-x64.zip` |
 
 ### Windows
 
@@ -90,15 +87,9 @@ Download the latest version from [GitHub Releases](https://github.com/IgorBabaya
 2. Extract it to a directory you own.
 3. Launch the included application executable. If necessary, grant it executable permissions using `chmod +x`.
 
-### macOS
-
-1. Download the `.zip` archive matching your Mac's processor.
-2. Extract the archive.
-3. Move the included application bundle to your Applications folder and launch it from Finder.
-
 ### System requirements
 
-- A compatible 64-bit Windows, Linux, or macOS environment matching one of the available release packages.
+- A compatible 64-bit Windows or Linux environment matching one of the available release packages.
 - An internet connection for downloading applications, retrieving release information, and checking for updates.
 - Sufficient disk space and permission to install the selected applications.
 
@@ -145,9 +136,9 @@ Yes. Game Dock is distributed under the [MIT License](LICENSE).
 
 No. Game Dock focuses on managing gaming companion applications, save editors, addon managers, and utilities rather than managing or launching games themselves.
 
-### Does Game Dock support Linux and macOS?
+### Does Game Dock support Linux?
 
-Yes. Release packages are available for Linux and macOS as well as Windows. Availability of individual managed applications depends on their own platform support.
+Yes. Release packages are available for Linux (x64 and ARM64) as well as Windows. Availability of individual managed applications depends on their own platform support.
 
 ### Does Game Dock automatically update applications?
 

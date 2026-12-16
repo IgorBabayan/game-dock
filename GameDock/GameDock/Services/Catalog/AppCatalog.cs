@@ -6,9 +6,9 @@ namespace GameDock.Services.Catalog;
 /// <summary>
 /// Applications managed by App Launcher. AppIds and installer names must match the Inno Setup scripts
 /// (<c>installer/*.iss</c>) and release workflows of each repository.
-/// On Linux and macOS the apps are installed from portable archives named
-/// <c>&lt;prefix&gt;&lt;version&gt;-&lt;rid&gt;.tar.gz</c> / <c>.zip</c> (see <see cref="PlatformInfo.PortableArchivePattern"/>);
-/// on Linux any app may publish an AppImage instead (see <see cref="PlatformInfo.LinuxBuildPattern"/>).
+/// On Linux the apps are installed from portable archives named
+/// <c>&lt;prefix&gt;&lt;version&gt;-&lt;rid&gt;.tar.gz</c> / <c>.zip</c> or from AppImages
+/// (see <see cref="PlatformInfo.LinuxBuildPattern"/>).
 /// </summary>
 public static partial class AppCatalog
 {
@@ -140,14 +140,9 @@ public static partial class AppCatalog
         }
     ];
 
-    /// <summary>
-    /// Windows: the Inno Setup installer; Linux: the portable archive or the AppImage for this machine;
-    /// macOS: the portable archive for this machine.
-    /// </summary>
+    /// <summary>Windows: the Inno Setup installer; Linux: the portable archive or the AppImage for this machine.</summary>
     private static Regex Installer(Func<Regex> windowsInstaller, string fileNamePrefix) =>
-        OperatingSystem.IsWindows() ? windowsInstaller()
-        : OperatingSystem.IsLinux() ? PlatformInfo.LinuxBuildPattern(fileNamePrefix)
-        : PlatformInfo.PortableArchivePattern(fileNamePrefix);
+        OperatingSystem.IsWindows() ? windowsInstaller() : PlatformInfo.LinuxBuildPattern(fileNamePrefix);
 
     [GeneratedRegex(@"^ED\.Assistant-.*win-x64-setup\.exe$", PatternOptions)]
     private static partial Regex EdAssistantInstaller();

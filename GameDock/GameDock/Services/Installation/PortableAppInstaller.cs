@@ -10,8 +10,7 @@ using GameDock.Services.Platform;
 namespace GameDock.Services.Installation;
 
 /// <summary>
-/// Linux / macOS: installs the apps from portable release archives (<c>.tar.gz</c> / <c>.zip</c>) or, on Linux,
-/// single-file AppImages into
+/// Linux: installs the apps from portable release archives (<c>.tar.gz</c> / <c>.zip</c>) or single-file AppImages into
 /// <see cref="PlatformInfo.PortableAppsFolder"/>, per user and without admin rights.
 /// Updates unpack next to the current version and swap folders, so a failed update keeps the old version.
 /// Only one operation runs at a time; the others wait in line.
@@ -118,15 +117,6 @@ public sealed class PortableAppInstaller : IAppInstaller, IDisposable
     {
         var entry = installed.GetExePath(app.ExeName);
 
-        // macOS application bundle: let LaunchServices start it (Dock icon, single instance, permissions).
-        if (OperatingSystem.IsMacOS() && entry.EndsWith(".app", StringComparison.OrdinalIgnoreCase) && Directory.Exists(entry))
-        {
-            var open = new ProcessStartInfo("open") { UseShellExecute = false };
-            open.ArgumentList.Add(entry);
-            Process.Start(open)?.Dispose();
-            return;
-        }
-
         if (!File.Exists(entry))
             throw new FileNotFoundException($"{app.Name} executable was not found.", entry);
 
@@ -222,8 +212,7 @@ public sealed class PortableAppInstaller : IAppInstaller, IDisposable
                              ?? throw new InstallerFailedException(
                                  $"The {app.Name} archive does not contain {ExecutableName(app)}.");
 
-            if (!Directory.Exists(entryPoint))
-                EnsureExecutable(entryPoint);
+            EnsureExecutable(entryPoint);
 
             var manifest = new PortableManifest(
                 release.TagName,
@@ -270,7 +259,7 @@ public sealed class PortableAppInstaller : IAppInstaller, IDisposable
 
         using var file = new FileStream(archive, FileMode.Open, FileAccess.Read, FileShare.Read, 81920);
         using var gzip = new GZipStream(file, CompressionMode.Decompress);
-        // Keeps file modes and symbolic links (e.g. inside macOS bundles).
+        // Keeps file modes and symbolic links.
         TarFile.ExtractToDirectory(gzip, destination, overwriteFiles: true);
     }
 
@@ -282,26 +271,11 @@ public sealed class PortableAppInstaller : IAppInstaller, IDisposable
         File.Move(appImage, Path.Combine(destination, ExecutableName(app)), overwrite: true);
 
     /// <summary>
-    /// The app to start: on macOS an <c>.app</c> bundle if the archive has one, otherwise the executable named like
-    /// <see cref="ManagedApp.ExeName"/> without <c>.exe</c> (top level or a few folders down).
+    /// The app to start: the executable named like <see cref="ManagedApp.ExeName"/> without <c>.exe</c>
+    /// (top level or a few folders down).
     /// </summary>
-    private static string? FindEntryPoint(ManagedApp app, string root)
-    {
-        if (OperatingSystem.IsMacOS())
-        {
-            var bundle = Directory
-                .EnumerateDirectories(root, "*.app", new EnumerationOptions
-                {
-                    RecurseSubdirectories = true,
-                    MaxRecursionDepth = 1,
-                    MatchCasing = MatchCasing.CaseInsensitive
-                })
-                .FirstOrDefault();
-            if (bundle is not null)
-                return bundle;
-        }
-
-        return Directory
+    private static string? FindEntryPoint(ManagedApp app, string root) =>
+        Directory
             .EnumerateFiles(root, ExecutableName(app), new EnumerationOptions
             {
                 RecurseSubdirectories = true,
@@ -309,7 +283,6 @@ public sealed class PortableAppInstaller : IAppInstaller, IDisposable
                 MatchCasing = MatchCasing.CaseInsensitive
             })
             .FirstOrDefault();
-    }
 
     private static string ExecutableName(ManagedApp app) => Path.GetFileNameWithoutExtension(app.ExeName);
 

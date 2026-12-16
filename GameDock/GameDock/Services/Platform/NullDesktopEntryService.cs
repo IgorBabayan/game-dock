@@ -1,6 +1,6 @@
 namespace GameDock.Services.Platform;
 
-/// <summary>Windows and macOS: the installer / app bundle registers App Launcher with the system.</summary>
+/// <summary>Windows: the installer registers App Launcher with the system.</summary>
 public sealed class NullDesktopEntryService : IDesktopEntryService
 {
     public bool IsSupported => false;

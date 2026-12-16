@@ -63,7 +63,7 @@ public class GitHubUpdateServiceTests
     [Fact]
     public void NotLinux_ReleaseFolder_IsNotUpdatedInPlace()
     {
-        // macOS (and Windows without the Inno Setup uninstaller): the Linux layout alone does not count.
+        // Windows without the Inno Setup uninstaller: the Linux layout alone does not count.
         using var temp = new TempDirectory();
         var service = new GitHubUpdateService(_client, () => null, LinuxReleaseCopy(temp), updatesInPlace: false);
 
