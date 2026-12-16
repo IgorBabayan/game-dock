@@ -71,12 +71,12 @@ public class PortableAppRegistryTests : IDisposable
     }
 
     [Fact]
-    public void Find_AppBundleDirectory_IsAccepted()
+    public void Find_EntryPointIsDirectory_ReturnsNull()
     {
-        Directory.CreateDirectory(Path.Combine(_folder, "Test App.app"));
-        WriteManifest("1.0.0", "Test App.app");
+        Directory.CreateDirectory(Path.Combine(_folder, "Test.App"));
+        WriteManifest("1.0.0", "Test.App");
 
-        Assert.NotNull(_registry.Find(_app));
+        Assert.Null(_registry.Find(_app));
     }
 
     [Fact]

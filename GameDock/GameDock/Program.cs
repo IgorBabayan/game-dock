@@ -46,7 +46,7 @@ internal static class Program
     public static AppBuilder BuildAvaloniaApp() =>
         AppBuilder.Configure<App>()
             .UsePlatformDetect()
-            // Bundled UI font, so the launcher looks the same on Linux and macOS (Segoe UI is used where present).
+            // Bundled UI font, so the launcher looks the same on Linux (Segoe UI is used where present).
             .WithInterFont()
             .LogToTrace();
 }

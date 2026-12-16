@@ -43,7 +43,7 @@ public sealed partial class AutoUpdater(
 
         if (!updateService.IsInstalled)
         {
-            // macOS and Linux development builds cannot replace themselves: only tell the user about a new release.
+            // Linux development builds cannot replace themselves: only tell the user about a new release.
             if (updateService.CanNotifyOnly)
                 await NotifyOnStartupAsync();
             return;
@@ -190,7 +190,7 @@ public sealed partial class AutoUpdater(
 
     /// <summary>
     /// "New version" toast. Copies that can update themselves get "Download and install" (download, install and
-    /// restart, same as Settings); the others (macOS, development builds) can only open the release page.
+    /// restart, same as Settings); Linux development builds can only open the release page.
     /// </summary>
     private void ShowUpdateAvailable(ReleaseInfo update, string message)
     {

@@ -31,19 +31,17 @@ static class ServiceCollectionExtensions
                 // Managed apps (Inno Setup installers registered under ...\Uninstall\{AppId}_is1)
                 services.AddSingleton<IInstalledAppRegistry, InnoSetupRegistry>();
                 services.AddSingleton<IAppInstaller, InnoSetupInstaller>();
+                services.AddSingleton<IDesktopEntryService, NullDesktopEntryService>();
             }
             else
             {
-                // Linux / macOS: portable release archives unpacked into the user's data folder
+                // Linux: portable release archives unpacked into the user's data folder
                 services.AddSingleton<IInstalledAppRegistry, PortableAppRegistry>();
                 services.AddSingleton<IAppInstaller, PortableAppInstaller>();
-            }
 
-            // Application menu entry (.desktop file): Linux only.
-            if (OperatingSystem.IsLinux())
+                // Application menu entry (.desktop file)
                 services.AddSingleton<IDesktopEntryService, LinuxDesktopEntryService>();
-            else
-                services.AddSingleton<IDesktopEntryService, NullDesktopEntryService>();
+            }
 
             return services;
         }

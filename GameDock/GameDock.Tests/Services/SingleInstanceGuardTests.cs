@@ -103,7 +103,7 @@ public class SingleInstanceGuardTests : IDisposable
     [Fact]
     public async Task SignalRunningInstance_BackToBackLaunches_AreAllDelivered()
     {
-        // Regression: a client connecting while the previous one was being served used to be lost on Linux / macOS.
+        // Regression: a client connecting while the previous one was being served used to be lost on Linux.
         const int launches = 10;
         using var guard = SingleInstanceGuard.TryAcquire(Folder)!;
         var count = 0;

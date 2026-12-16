@@ -7,7 +7,7 @@ public class PlatformInfoTests
     [Fact]
     public void RuntimeId_MatchesCurrentOperatingSystem()
     {
-        var prefix = OperatingSystem.IsWindows() ? "win-" : OperatingSystem.IsMacOS() ? "osx-" : "linux-";
+        var prefix = OperatingSystem.IsWindows() ? "win-" : "linux-";
         Assert.StartsWith(prefix, PlatformInfo.RuntimeId);
         Assert.Equal(PlatformInfo.RuntimeId.ToLowerInvariant(), PlatformInfo.RuntimeId);
     }
@@ -15,7 +15,7 @@ public class PlatformInfoTests
     [Fact]
     public void OsName_And_InstallerKind_AreConsistent()
     {
-        Assert.Contains(PlatformInfo.OsName, new[] { "Windows", "macOS", "Linux" });
+        Assert.Equal(OperatingSystem.IsWindows() ? "Windows" : "Linux", PlatformInfo.OsName);
         Assert.Equal(
             OperatingSystem.IsWindows() ? "Windows installer" : $"{PlatformInfo.OsName} build",
             PlatformInfo.InstallerKind);
@@ -27,6 +27,9 @@ public class PlatformInfoTests
     {
         Assert.True(Path.IsPathRooted(PlatformInfo.SettingsFolder));
         Assert.Equal("GameDock", Path.GetFileName(PlatformInfo.SettingsFolder));
+        Assert.Equal(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify),
+            Path.GetDirectoryName(PlatformInfo.SettingsFolder));
 
         Assert.True(Path.IsPathRooted(PlatformInfo.PortableAppsFolder));
         Assert.Equal("Apps", Path.GetFileName(PlatformInfo.PortableAppsFolder));

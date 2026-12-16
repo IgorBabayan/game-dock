@@ -8,7 +8,7 @@ using GameDock.Services.Platform;
 namespace GameDock.Services.Installation;
 
 /// <summary>
-/// Linux / macOS: apps installed by <see cref="PortableAppInstaller"/> live in
+/// Linux: apps installed by <see cref="PortableAppInstaller"/> live in
 /// <c>&lt;PortableAppsFolder&gt;/&lt;app id&gt;/</c> with a small manifest that records the version and entry point.
 /// </summary>
 public sealed class PortableAppRegistry : IInstalledAppRegistry
@@ -34,7 +34,7 @@ public sealed class PortableAppRegistry : IInstalledAppRegistry
             var entryPath = Path.GetFullPath(Path.Combine(folder, entryPoint));
 
             // The manifest can outlive the files (e.g. deleted by hand): treat as not installed.
-            if (!File.Exists(entryPath) && !Directory.Exists(entryPath))
+            if (!File.Exists(entryPath))
                 return null;
 
             Version? version = VersionHelper.TryParseTag(manifest.Version, out var parsed) ? parsed : null;
@@ -52,7 +52,7 @@ public sealed class PortableAppRegistry : IInstalledAppRegistry
 
 /// <summary>Written next to a portable install.</summary>
 /// <param name="Version">Release tag the files came from.</param>
-/// <param name="EntryPoint">Executable or <c>.app</c> bundle, relative to the install folder.</param>
+/// <param name="EntryPoint">Executable, relative to the install folder.</param>
 /// <param name="InstalledAt">When App Launcher installed it.</param>
 internal sealed record PortableManifest(string? Version, string? EntryPoint, DateTimeOffset InstalledAt);
 

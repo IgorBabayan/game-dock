@@ -15,7 +15,6 @@ public partial class SettingsWindow : Window
         WindowChrome.Apply(this, titleBarHeight: 40);
         WindowChrome.EnableDrag(this, TitleBar);
         CloseButton.IsVisible = WindowChrome.HasCustomCaptionButtons;
-        TitleText.Margin = TitleText.Margin + WindowChrome.TitleBarInset;
 
         DataContext = _viewModel = viewModel;
 

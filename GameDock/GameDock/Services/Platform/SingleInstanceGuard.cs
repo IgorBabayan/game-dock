@@ -11,7 +11,7 @@ namespace GameDock.Services.Platform;
 /// exits before any UI is created.
 /// </summary>
 /// <remarks>
-/// The pipe is restricted to the current user (<see cref="PipeOptions.CurrentUserOnly"/>). On Linux / macOS it is a
+/// The pipe is restricted to the current user (<see cref="PipeOptions.CurrentUserOnly"/>). On Linux it is a
 /// Unix domain socket next to the lock file, so it stays inside the user's private settings folder.
 /// </remarks>
 public sealed class SingleInstanceGuard : IDisposable
@@ -20,7 +20,7 @@ public sealed class SingleInstanceGuard : IDisposable
     private const string SocketFileName = "instance.sock";
     private const byte ActivateMessage = 1;
 
-    /// <summary>Unix domain socket paths are limited to ~104 bytes (macOS) / 108 bytes (Linux).</summary>
+    /// <summary>Unix domain socket paths are limited to 108 bytes on Linux.</summary>
     private const int MaxSocketPathLength = 100;
 
     private static readonly TimeSpan RetryInterval = TimeSpan.FromMilliseconds(200);
@@ -71,7 +71,7 @@ public sealed class SingleInstanceGuard : IDisposable
             {
                 Directory.CreateDirectory(folder);
 
-                // FileShare.None: a sharing lock on Windows, flock(LOCK_EX) on Linux / macOS.
+                // FileShare.None: a sharing lock on Windows, flock(LOCK_EX) on Linux.
                 // The file is never deleted: unlinking it could let two processes lock different files.
                 var stream = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None,
                     bufferSize: 1, FileOptions.None);
@@ -166,7 +166,7 @@ public sealed class SingleInstanceGuard : IDisposable
 
     /// <summary>
     /// Windows: a pipe name (machine-wide namespace, so derived from the per-user folder).
-    /// Linux / macOS: an absolute socket path, which .NET uses as is.
+    /// Linux: an absolute socket path, which .NET uses as is.
     /// </summary>
     internal static string GetPipeName(string folder)
     {
@@ -184,7 +184,7 @@ public sealed class SingleInstanceGuard : IDisposable
 
     /// <remarks>
     /// The next server instance is opened <b>before</b> the connected one is served and closed, so the pipe never
-    /// disappears between clients. On Linux / macOS a client that connected in such a gap would land in the backlog of
+    /// disappears between clients. On Linux a client that connected in such a gap would land in the backlog of
     /// a socket about to close: its message would be accepted by the OS and then lost.
     /// </remarks>
     private async Task ListenAsync(Action onActivationRequested, CancellationToken cancellationToken)

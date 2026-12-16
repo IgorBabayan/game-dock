@@ -74,10 +74,9 @@ public class AppCatalogTests
         yield return ("scroll-keepers", windows ? "ScrollKeeper-Setup-0.1.12.exe" : $"ScrollKeeper-0.1.12-{rid}.tgz");
         yield return ("navigator", windows ? "Navigator-1.0.3-win-x64-setup.exe" : $"Navigator-1.0.3-{rid}.tar.gz");
         yield return ("exile-lens", windows ? "ExileLens-1.2.3-win-x64-setup.exe" : $"ExileLens-1.2.3-{rid}.zip");
-        // Keynova publishes AppImages for Linux; macOS gets a portable archive once one is published (only .dmg so far).
+        // Keynova publishes only AppImages for Linux.
         yield return ("keynova", windows ? "keynova-0.1.0-win-x64-setup.exe"
-            : OperatingSystem.IsLinux() ? $"keynova-0.1.0-{PlatformInfo.AppImageArchitecture}.AppImage"
-            : $"keynova-0.1.0-{rid}.zip");
+            : $"keynova-0.1.0-{PlatformInfo.AppImageArchitecture}.AppImage");
     }
 
     public static TheoryData<string, string> InstallerNames()
@@ -111,6 +110,20 @@ public class AppCatalogTests
         foreach (var app in AppCatalog.All)
         foreach (var (id, asset) in PublishedAssets().Where(a => a.Id != app.Id))
             Assert.False(app.InstallerAssetPattern.IsMatch(asset), $"{app.Id} matches the asset of {id}: {asset}");
+    }
+
+    [Theory]
+    [InlineData("osx-arm64")]
+    [InlineData("osx-x64")]
+    public void InstallerAssetPattern_IgnoresMacOsBuilds(string rid)
+    {
+        // The managed apps may still publish them: App Launcher itself supports Windows and Linux only.
+        foreach (var app in AppCatalog.All)
+        {
+            var prefix = Path.GetFileNameWithoutExtension(app.ExeName);
+            Assert.DoesNotMatch(app.InstallerAssetPattern, $"{prefix}-1.0.0-{rid}.zip");
+            Assert.DoesNotMatch(app.InstallerAssetPattern, $"{prefix}-1.0.0-{rid}.tar.gz");
+        }
     }
 
     [Fact]

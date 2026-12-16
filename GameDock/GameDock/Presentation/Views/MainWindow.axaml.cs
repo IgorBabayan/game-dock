@@ -29,7 +29,6 @@ public partial class MainWindow : Window
         WindowChrome.Apply(this, titleBarHeight: 48);
         WindowChrome.EnableDrag(this, TitleBar);
         CaptionButtons.IsVisible = WindowChrome.HasCustomCaptionButtons;
-        TitleContent.Margin = TitleContent.Margin + WindowChrome.TitleBarInset;
 
         Opened += OnOpened;
         Activated += OnActivated;
@@ -37,7 +36,7 @@ public partial class MainWindow : Window
         // "…" buttons live in the item templates: one window-level handler serves all of them.
         AddHandler(Button.ClickEvent, OnButtonClick);
 
-        // Ctrl+F (Cmd+F on macOS) focuses the search box; tunnel so the focused control cannot swallow it.
+        // Ctrl+F focuses the search box; tunnel so the focused control cannot swallow it.
         AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
     }
 
@@ -119,11 +118,7 @@ public partial class MainWindow : Window
 
     private void OnPreviewKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key != Key.F)
-            return;
-
-        var commandModifier = PlatformSettings?.HotkeyConfiguration.CommandModifiers ?? KeyModifiers.Control;
-        if (e.KeyModifiers != commandModifier)
+        if (e.Key != Key.F || e.KeyModifiers != KeyModifiers.Control)
             return;
 
         SearchBox.Focus();

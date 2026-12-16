@@ -16,7 +16,7 @@ public interface IUpdateService
     bool IsInstalled { get; }
 
     /// <summary>
-    /// True where updates cannot be installed automatically (macOS, Linux development builds): a newer release is
+    /// True where updates cannot be installed automatically (Linux development builds): a newer release is
     /// only announced, with a link to its download page.
     /// </summary>
     bool CanNotifyOnly { get; }

@@ -5,7 +5,7 @@ namespace GameDock.Services.Catalog;
 /// <summary>
 /// An application that App Launcher can install, update, remove and open.
 /// Every app is published as a GitHub Release with an Inno Setup installer (Windows) and, optionally,
-/// portable archives for Linux and macOS attached.
+/// Linux builds (portable archives or AppImages) attached.
 /// </summary>
 public sealed record ManagedApp
 {
@@ -44,8 +44,8 @@ public sealed record ManagedApp
     public required string InnoAppId { get; init; }
 
     /// <summary>
-    /// Main executable inside the install folder (Windows). On Linux / macOS the same name without <c>.exe</c>
-    /// (or an <c>.app</c> bundle on macOS) is looked up inside the unpacked archive.
+    /// Main executable inside the install folder (Windows). On Linux the same name without <c>.exe</c>
+    /// is looked up inside the unpacked archive.
     /// </summary>
     public required string ExeName { get; init; }
 

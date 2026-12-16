@@ -6,12 +6,11 @@ namespace GameDock.Services.Platform;
 /// <summary>The operating system App Launcher runs on, and what that means for installers and data folders.</summary>
 public static class PlatformInfo
 {
-    /// <summary>.NET-style runtime identifier of this machine: <c>win-x64</c>, <c>linux-arm64</c>, <c>osx-arm64</c>...</summary>
+    /// <summary>.NET-style runtime identifier of this machine: <c>win-x64</c>, <c>linux-x64</c>, <c>linux-arm64</c>...</summary>
     public static string RuntimeId { get; } = $"{OsId}-{ArchitectureId(RuntimeInformation.OSArchitecture)}";
 
-    /// <summary>"Windows", "macOS" or "Linux".</summary>
-    public static string OsName { get; } =
-        OperatingSystem.IsWindows() ? "Windows" : OperatingSystem.IsMacOS() ? "macOS" : "Linux";
+    /// <summary>"Windows" or "Linux".</summary>
+    public static string OsName { get; } = OperatingSystem.IsWindows() ? "Windows" : "Linux";
 
     /// <summary>What a release must contain to be installable here, e.g. "Windows installer" or "Linux build".</summary>
     public static string InstallerKind { get; } = OperatingSystem.IsWindows() ? "Windows installer" : $"{OsName} build";
@@ -20,26 +19,24 @@ public static class PlatformInfo
     public static string MissingInstallerStatus { get; } = $"No {InstallerKind}";
 
     /// <summary>
-    /// Per-user settings folder: <c>%APPDATA%\GameDock</c> on Windows (unchanged from earlier versions),
-    /// <c>~/.config/GameDock</c> on Linux and <c>~/Library/Application Support/GameDock</c> on macOS.
+    /// Per-user settings folder: <c>%APPDATA%\GameDock</c> on Windows (unchanged from earlier versions)
+    /// and <c>~/.config/GameDock</c> on Linux.
     /// </summary>
     public static string SettingsFolder { get; } = Path.Combine(
-        GetFolder(OperatingSystem.IsMacOS()
-            ? Environment.SpecialFolder.LocalApplicationData
-            : Environment.SpecialFolder.ApplicationData),
+        GetFolder(Environment.SpecialFolder.ApplicationData),
         "GameDock");
 
     /// <summary>
-    /// Machine-local data App Launcher can rebuild (such as the release cache): <c>%LOCALAPPDATA%\GameDock</c>,
-    /// <c>~/.local/share/GameDock</c> or <c>~/Library/Application Support/GameDock</c>.
+    /// Machine-local data App Launcher can rebuild (such as the release cache): <c>%LOCALAPPDATA%\GameDock</c>
+    /// or <c>~/.local/share/GameDock</c>.
     /// </summary>
     public static string LocalDataFolder { get; } = Path.Combine(
         GetFolder(Environment.SpecialFolder.LocalApplicationData),
         "GameDock");
 
     /// <summary>
-    /// Where portable (archive) builds of the managed apps are unpacked on Linux and macOS:
-    /// <c>~/.local/share/GameDock/Apps</c> or <c>~/Library/Application Support/GameDock/Apps</c>.
+    /// Where portable (archive) builds of the managed apps are unpacked on Linux:
+    /// <c>~/.local/share/GameDock/Apps</c>.
     /// </summary>
     public static string PortableAppsFolder { get; } = Path.Combine(
         GetFolder(Environment.SpecialFolder.LocalApplicationData),
@@ -93,8 +90,7 @@ public static class PlatformInfo
     private static string GetFolder(Environment.SpecialFolder folder) =>
         Environment.GetFolderPath(folder, Environment.SpecialFolderOption.DoNotVerify);
 
-    private static string OsId =>
-        OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsMacOS() ? "osx" : "linux";
+    private static string OsId => OperatingSystem.IsWindows() ? "win" : "linux";
 
     private static string ArchitectureId(Architecture architecture) => architecture switch
     {
