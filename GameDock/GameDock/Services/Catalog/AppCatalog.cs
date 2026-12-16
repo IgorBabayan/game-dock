@@ -137,6 +137,23 @@ public static partial class AppCatalog
             ExeName = "keynova.exe",
             // keynova-0.1.0-win-x64-setup.exe; Linux: keynova-0.1.0-x86_64.AppImage (no portable archive is published)
             InstallerAssetPattern = Installer(KeynovaInstaller, "keynova-")
+        },
+        new ManagedApp
+        {
+            Id = "snipnova",
+            Name = "Snipnova",
+            NameAccent = "Snip",
+            NameRest = "nova",
+            Tagline = "Screen capture and annotation",
+            Description = "Capture a region, window or the whole screen, then annotate, copy or save it in a few keystrokes.",
+            AccentColor = "#7C5CFF",
+            IconUri = "avares://GameDock/Assets/Apps/snipnova.png",
+            Owner = Owner,
+            Repository = "snipnova",
+            InnoAppId = "{322D06F2-4DE3-4201-8E92-7F2753A24A71}",
+            ExeName = "Snipnova.exe",
+            // Snipnova-0.1.0-win-x64-setup.exe; Linux: Snipnova-0.1.0-linux-x64.tar.gz or Snipnova-0.1.0-x86_64.AppImage
+            InstallerAssetPattern = Installer(SnipnovaInstaller, "Snipnova-")
         }
     ];
 
@@ -164,4 +181,7 @@ public static partial class AppCatalog
 
     [GeneratedRegex(@"^keynova-.*-win-x64-setup\.exe$", PatternOptions)]
     private static partial Regex KeynovaInstaller();
+
+    [GeneratedRegex(@"^Snipnova-.*-win-x64-setup\.exe$", PatternOptions)]
+    private static partial Regex SnipnovaInstaller();
 }

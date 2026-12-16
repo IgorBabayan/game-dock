@@ -77,6 +77,7 @@ public class AppCatalogTests
         // Keynova publishes only AppImages for Linux.
         yield return ("keynova", windows ? "keynova-0.1.0-win-x64-setup.exe"
             : $"keynova-0.1.0-{PlatformInfo.AppImageArchitecture}.AppImage");
+        yield return ("snipnova", windows ? "Snipnova-0.1.0-win-x64-setup.exe" : $"Snipnova-0.1.0-{rid}.tar.gz");
     }
 
     public static TheoryData<string, string> InstallerNames()
@@ -153,6 +154,34 @@ public class AppCatalogTests
         Assert.DoesNotMatch(app.InstallerAssetPattern, assetName);
     }
 
+    [Fact]
+    public void Snipnova_IsInTheCatalog()
+    {
+        var app = Assert.Single(AppCatalog.All, a => a.Id == "snipnova");
+
+        Assert.Equal("Snipnova", app.Name);
+        Assert.Equal("https://github.com/IgorBabayan/snipnova", app.RepositoryUrl.AbsoluteUri);
+        // Must match the AppId of Snipnova's Inno Setup script.
+        Assert.Equal("{322D06F2-4DE3-4201-8E92-7F2753A24A71}", app.InnoAppId);
+        // AssemblyName of src/Snipnova.Desktop.
+        Assert.Equal("Snipnova.exe", app.ExeName);
+        Assert.Equal("avares://GameDock/Assets/Apps/snipnova.png", app.IconUri);
+    }
+
+    [Theory]
+    [InlineData("Snipnova-0.1.0-win-x64.zip")]         // Windows portable zip: the installer is used instead
+    [InlineData("Snipnova-0.1.0-win-arm64-setup.exe")] // other Windows architecture
+    [InlineData("snipnova_0.1.0_amd64.deb")]
+    [InlineData("Snipnova-0.1.0-x86_64.AppImage.zsync")]
+    [InlineData("Snipnova-0.1.0-win-x64-setup.exe.sig")]
+    [InlineData("SHA256SUMS.txt")]
+    public void Snipnova_IgnoresItsOtherReleaseFiles(string assetName)
+    {
+        var app = Assert.Single(AppCatalog.All, a => a.Id == "snipnova");
+
+        Assert.DoesNotMatch(app.InstallerAssetPattern, assetName);
+    }
+
     /// <summary>Every app accepts an AppImage on Linux, not only apps that publish nothing else (e.g. ED Assistant 1.0.86).</summary>
     public static TheoryData<string, string> AppImageNames()
     {
@@ -165,7 +194,8 @@ public class AppCatalogTests
             { "scroll-keepers", $"ScrollKeeper-0.1.12-{arch}.AppImage" },
             { "navigator", $"Navigator-1.0.3-{arch}.AppImage" },
             { "exile-lens", $"ExileLens-1.2.3-{arch}.AppImage" },
-            { "keynova", $"keynova-0.1.0-{arch}.AppImage" }
+            { "keynova", $"keynova-0.1.0-{arch}.AppImage" },
+            { "snipnova", $"Snipnova-0.1.0-{arch}.AppImage" }
         };
     }
 
