@@ -5,6 +5,7 @@ using Avalonia.Threading;
 using GameDock.Extensions;
 using GameDock.Presentation.Services;
 using GameDock.Presentation.Views;
+using GameDock.Services.Updates;
 
 namespace GameDock;
 
@@ -58,6 +59,11 @@ public partial class App : Application
 
         if (_services is not null)
             _ = RunAutoUpdateAsync(_services);
+
+        // A copy that updated itself from a release before Native AOT still has the old .NET runtime next to it.
+        // Off the UI thread, after the window is on screen; one stat call when there is nothing to remove.
+        if (OperatingSystem.IsLinux())
+            _ = Task.Run(ManagedRuntimeCleanup.Run);
     }
 
     private static void BringMainWindowToFront()

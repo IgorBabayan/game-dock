@@ -26,9 +26,16 @@
         <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     </PropertyGroup>
 
-    <!-- Precompile (ReadyToRun) when publishing for a specific runtime: much less JIT work on every start. -->
-    <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
-        <PublishReadyToRun>true</PublishReadyToRun>
+    <!--
+      Native AOT: `dotnet publish -r <rid>` compiles the whole app (with the parts of .NET and Avalonia it uses) into
+      one native executable. No JIT and no runtime to load on start, less memory, and a few files instead of ~220.
+      Needs the platform's native toolchain: MSVC on Windows, clang + zlib1g-dev on Linux, and a build on the target
+      architecture. Build/test/debug still run on the regular runtime; the trim and AOT analyzers run on every build,
+      so code that would break in the native build shows up as IL2xxx / IL3xxx warnings long before a release.
+      packaging/tests/native-aot-tests.sh guards this setup and checks every published folder.
+    -->
+    <PropertyGroup>
+        <PublishAot>true</PublishAot>
     </PropertyGroup>
 
     <ItemGroup>
