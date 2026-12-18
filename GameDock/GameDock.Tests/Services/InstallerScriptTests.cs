@@ -40,4 +40,57 @@ public class InstallerScriptTests
         // Otherwise a silent update would start a second copy next to the relaunch entry.
         Assert.Contains("skipifsilent", interactive);
     }
+
+    // Versions before Native AOT shipped the .NET runtime next to the exe; an upgrade must not leave it behind.
+    private static string[] RuntimeCleanupEntries =>
+        Script.Value.Split('\n')
+            .Where(line => line.StartsWith("Type: files;", StringComparison.Ordinal) &&
+                           line.Contains("{app}\\", StringComparison.Ordinal))
+            .ToArray();
+
+    [Fact]
+    public void Upgrade_RemovesTheDotNetRuntimeOfOlderVersions()
+    {
+        var names = RuntimeCleanupEntries
+            .Select(line => line.Split('"')[1])
+            .ToArray();
+
+        Assert.Equal(
+            [@"{app}\GameDock.deps.json", @"{app}\GameDock.runtimeconfig.json", @"{app}\createdump.exe", @"{app}\*.dll"],
+            names);
+
+        var section = Script.Value[Script.Value.IndexOf("\n[InstallDelete]\n", StringComparison.Ordinal)..];
+        section = section[..section.IndexOf("\n[Icons]\n", StringComparison.Ordinal)];
+        Assert.All(RuntimeCleanupEntries, entry => Assert.Contains(entry, section));
+    }
+
+    [Fact]
+    public void RuntimeCleanup_OnlyTouchesAFolderWithAManagedVersion()
+    {
+        // Never delete *.dll from a folder that doesn't hold an old App Launcher (a custom, shared install folder).
+        Assert.All(RuntimeCleanupEntries, entry => Assert.EndsWith("; Check: HasManagedRuntime", entry));
+
+        var function = Script.Value[Script.Value.IndexOf("function HasManagedRuntime", StringComparison.Ordinal)..];
+        function = function[..(function.IndexOf("end;", StringComparison.Ordinal) + 4)];
+        Assert.Contains(@"Result := FileExists(ExpandConstant('{app}\GameDock.dll'));", function);
+    }
+
+    [Fact]
+    public void RuntimeCleanup_DeletesTheCheckedFileLast()
+    {
+        // Every entry's check looks for GameDock.dll, which the *.dll entry deletes.
+        Assert.Equal(@"{app}\*.dll", RuntimeCleanupEntries[^1].Split('"')[1]);
+    }
+
+    [Fact]
+    public void RuntimeCleanup_StaysInsideTheInstallFolder()
+    {
+        Assert.All(RuntimeCleanupEntries, entry =>
+        {
+            var name = entry.Split('"')[1];
+            Assert.StartsWith(@"{app}\", name);
+            Assert.DoesNotContain('\\', name[@"{app}\".Length..]);
+            Assert.DoesNotContain("filesandordirs", entry);
+        });
+    }
 }

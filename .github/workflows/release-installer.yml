@@ -2,9 +2,12 @@ name: Release - Windows and Linux
 
 # Runs every time a pull request is MERGED into the `release` branch.
 # Builds, in parallel:
-#   - Windows: a self-contained win-x64 publish packed with Inno Setup   -> GameDock-Setup-<version>.exe
-#   - Linux:   self-contained linux-x64 / linux-arm64 folders            -> GameDock-<version>-linux-<arch>.tar.gz
+#   - Windows: a Native AOT win-x64 publish packed with Inno Setup       -> GameDock-Setup-<version>.exe
+#   - Linux:   Native AOT linux-x64 / linux-arm64 folders                -> GameDock-<version>-linux-<arch>.tar.gz
 # and publishes one GitHub Release (shown in the "Releases" panel of the repo page) with all of them attached.
+# Native AOT (PublishAot in GameDock.csproj) compiles the app into one native executable with the platform's own
+# toolchain, so every target is built on a runner of its own OS and architecture. Each published folder is checked
+# by packaging/tests/native-aot-tests.sh, and the Linux builds are started once before they are packaged.
 # Nothing is built until the unit tests (GameDock.Tests) pass on Windows and Linux, for merges and manual
 # runs alike.
 # The newest run is marked as "Latest", which is also what App Launcher's updater reads via /releases/latest
@@ -75,6 +78,11 @@ jobs:
       - name: Test workflow action versions
         if: runner.os == 'Linux'
         run: bash packaging/tests/workflow-actions-tests.sh
+
+      # Native AOT setup of the project, scripts and this workflow, plus a self-test of the publish check.
+      - name: Test Native AOT packaging
+        if: runner.os == 'Linux'
+        run: bash packaging/tests/native-aot-tests.sh
 
       - name: Upload test results
         if: always()
@@ -151,18 +159,22 @@ jobs:
           echo "UpdatePublicKeyFile=$key" >> "$GITHUB_ENV"
           echo "RequireUpdatePublicKey=true" >> "$GITHUB_ENV"
 
-      # No separate `dotnet restore` + `--no-restore`: a standalone restore doesn't see --self-contained / -c,
-      # so the runtime pack ReadyToRun needs is never restored (NETSDK1094). Publish restores with the exact
-      # same properties it builds with, like the Linux script.
-      - name: Publish (self-contained, ReadyToRun)
+      # No separate `dotnet restore` + `--no-restore`: a standalone restore doesn't see -r / -c, so the ILCompiler
+      # and runtime packs Native AOT needs are never restored. Publish restores with the exact same properties it
+      # builds with, like the Linux script. The native link step uses the MSVC toolchain of the runner image.
+      - name: Publish (Native AOT)
         run: >
           dotnet publish ${{ env.PROJECT }}
           -c ${{ env.CONFIGURATION }}
           -r ${{ env.RUNTIME }}
-          --self-contained true
           -p:Version=${{ needs.version.outputs.version }}
           -p:DebugType=none
           -o publish
+
+      # A native executable plus its native libraries, and no .NET runtime: fails before an installer is built.
+      - name: Check published files
+        shell: bash
+        run: bash packaging/tests/native-aot-tests.sh publish publish "$RUNTIME"
 
       - name: Install Inno Setup
         shell: pwsh
@@ -194,11 +206,18 @@ jobs:
 
   build-linux:
     needs: version
-    runs-on: ubuntu-latest
+    # Native AOT can't cross-compile, so each architecture builds on its own runner. Ubuntu 22.04 on purpose: the
+    # executable needs the build machine's glibc (2.35) or newer, and a build on a newer image would not start on
+    # Ubuntu 22.04 or Debian 12.
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        rid: [linux-x64, linux-arm64]
+        include:
+          - rid: linux-x64
+            os: ubuntu-22.04
+          - rid: linux-arm64
+            os: ubuntu-22.04-arm
 
     steps:
       - name: Checkout merged commit
@@ -224,8 +243,21 @@ jobs:
           echo "UpdatePublicKeyFile=$key" >> "$GITHUB_ENV"
           echo "RequireUpdatePublicKey=true" >> "$GITHUB_ENV"
 
+      # clang + zlib: the Native AOT link step. xvfb + the X11/font libraries Avalonia loads: the start test below.
+      - name: Install native build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang zlib1g-dev xvfb libx11-6 libice6 libsm6 libfontconfig1
+
       - name: Build package
         run: bash packaging/build-linux.sh ${{ matrix.rid }} ${{ needs.version.outputs.version }} dist
+
+      # Trimming problems only show when the native build runs: unpack the package and start it on a virtual display.
+      - name: Start the packaged app
+        run: |
+          mkdir smoke
+          tar -C smoke -xzf dist/GameDock-${{ needs.version.outputs.version }}-${{ matrix.rid }}.tar.gz
+          bash packaging/tests/native-aot-tests.sh start smoke/GameDock
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v7
