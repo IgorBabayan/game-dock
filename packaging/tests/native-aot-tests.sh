@@ -197,15 +197,20 @@ WORKFLOW="$ROOT/.github/workflows/release-installer.yml"
 INSTALLER="$ROOT/installer/GameDock.iss"
 
 # has <file> <label> <fixed text> / lacks <file> <label> <extended regex> / has_line; comment lines don't count.
+# The text is read into a variable first, never piped into `grep -q`: grep -q exits on the first match, the
+# command still writing into the pipe dies of SIGPIPE, and with pipefail the check then fails at random.
 code_of() { grep -vE '^[[:space:]]*(#|;|//|<!--)' "$1"; }
 has() {
-  if code_of "$1" | grep -qF -- "$3"; then pass "$2"; else fail "$2: '$3' not found in $(basename "$1")"; fi
+  local code; code="$(code_of "$1")"
+  if grep -qF -- "$3" <<< "$code"; then pass "$2"; else fail "$2: '$3' not found in $(basename "$1")"; fi
 }
 lacks() {
-  if code_of "$1" | grep -qE -- "$3"; then fail "$2: $(basename "$1") has '$3'"; else pass "$2"; fi
+  local code; code="$(code_of "$1")"
+  if grep -qE -- "$3" <<< "$code"; then fail "$2: $(basename "$1") has '$3'"; else pass "$2"; fi
 }
 has_line() { # <file> <label> <the whole line, without indentation>
-  if code_of "$1" | sed -E 's/^[[:space:]]*(- )?//' | grep -qxF -- "$3"; then pass "$2"; else fail "$2: line '$3' not found in $(basename "$1")"; fi
+  local code; code="$(code_of "$1" | sed -E 's/^[[:space:]]*(- )?//')"
+  if grep -qxF -- "$3" <<< "$code"; then pass "$2"; else fail "$2: line '$3' not found in $(basename "$1")"; fi
 }
 
 has "$PROJECT" "project: Native AOT is on" "<PublishAot>true</PublishAot>"
